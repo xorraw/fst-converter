@@ -1,0 +1,11 @@
+__pycache__/
+*.pyc
+*.fst
+*.flp
+*.nfo
+.wrangler/
+.env*
+# เครื่องมือที่ต้องใช้คู่กับซอร์สโปรแกรม Windows ซึ่งไม่ได้อยู่ใน repo นี้
+sync_engine.py
+tests/
+NOTES.md

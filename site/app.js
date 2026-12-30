@@ -1,0 +1,350 @@
+"use strict";
+const $ = id => document.getElementById(id);
+const store = {   // บางโหมดของเบราว์เซอร์ห้ามใช้ localStorage เว็บต้องยังใช้ได้
+  get(k) { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } },
+  set(k, v) { try { v === null ? localStorage.removeItem(k) : localStorage.setItem(k, JSON.stringify(v)); } catch { /* ไม่จำก็ได้ */ } }
+};
+let lang = store.get("lang") === "en" ? "en" : "th";   // เริ่มเป็นภาษาไทยเสมอ จนกว่าผู้ใช้จะกดเปลี่ยนเอง
+let T = TEXT[lang], items = [], nextId = 1, ready = false, busy = "", last = null, memory = null;
+let chosen = new Set(), anchor = 0, summary = false, sort = null, undoable = null;
+let queue = Promise.resolve();
+
+// ---------- คุยกับตัวแปลง
+const worker = new Worker("worker.js"), waiting = new Map();
+let calls = 0;
+const call = (fn, ...args) => new Promise((ok, no) => { waiting.set(++calls, {ok, no}); worker.postMessage({id: calls, fn, args}); });
+worker.onmessage = ({data}) => {
+  if ("ready" in data) return data.ready ? started() : fatal(data.error);
+  const w = waiting.get(data.id); waiting.delete(data.id);
+  data.error ? w.no(new Error(data.error)) : w.ok(data.out);
+};
+worker.onerror = e => fatal(e.message);
+let broken = false;
+function fatal(why) { console.error(why); broken = true; render(); toast(T.fatal, {bad: true, keep: true}); }
+
+async function started() {
+  const saved = store.get("installed");
+  if (saved) await call("restore_installed", JSON.stringify(saved.names));
+  const list = await call("versions"), want = store.get("target");
+  for (const v of list) $("target").add(new Option(v.label, v.id));
+  if (list.some(v => v.id === want)) $("target").value = want;
+  ready = true; render();
+}
+
+// ---------- ข้อความบนจอ
+function say(id, text) { const e = $(id); e.textContent = text || ""; e.hidden = !text; }
+function el(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; }
+function icon(name) {
+  const s = document.createElementNS("http://www.w3.org/2000/svg", "svg"), u = document.createElementNS("http://www.w3.org/2000/svg", "use");
+  s.setAttribute("class", "ic"); s.setAttribute("aria-hidden", "true"); u.setAttribute("href", "#i-" + name); s.append(u); return s;
+}
+function dot(state) {
+  const d = el("span", "dot " + state); d.title = T.state[state]; d.role = "img"; d.ariaLabel = T.state[state];
+  d.append({Found: () => icon("check"), Stock: () => icon("check"), Missing: () => icon("x"), Unknown: () => "?", Other: () => "!"}[state]()); return d;
+}
+const label = (id, text) => { $(id).lastElementChild.textContent = text; };
+let toastTimer;
+function toast(text, {undo = false, bad = false, keep = false} = {}) {
+  clearTimeout(toastTimer); const t = $("toast"); t.hidden = !text; if (!text) return;
+  t.firstElementChild.textContent = text; t.className = bad ? "err" : ""; $("undo").hidden = !undo;
+  if (!keep) toastTimer = setTimeout(() => { t.hidden = true; }, 12000);
+}
+
+const COLS = ["file", "type", "version", "fl", "count", "result"];
+const cell = (i, c) => ({
+  file: i.name, type: i.ok ? i.project ? T.project : T.preset : "-", version: i.ok ? i.version || T.nover : "-", fl: i.ok ? i.fl : "-", count: i.ok ? i.plugins.length : "-",
+  result: i.ok === false ? T.unreadable + i.error : i.result ? i.result.ok ? T.ok + (i.result.same ? T.same : "") + (i.result.lost ? T.lost : "") : i.result.error : i.mismatch ? "⚠ " + T.mismatch : ""
+})[c];
+function shown() {
+  const q = $("find").value.trim().toLowerCase();
+  const out = q ? items.filter(i => [i.name, ...(i.plugins || []).flatMap(p => [p.name, p.vendor])].join(" ").toLowerCase().includes(q)) : [...items];
+  if (sort) out.sort((a, b) => String(cell(a, sort.col)).localeCompare(String(cell(b, sort.col)), undefined, {numeric: true}) * sort.dir);
+  return out;
+}
+
+function render() {
+  T = TEXT[lang]; document.documentElement.lang = lang;
+  for (const e of document.querySelectorAll("[data-t]")) e.textContent = T[e.dataset.t];
+  label("lang", T.other); $("find").placeholder = T.find; $("find").ariaLabel = T.find;
+  for (const [id, text] of [["remove", T.remove], ["again", T.again]]) { $(id).title = text; $(id).ariaLabel = text; }
+  if (!$("target").options.length) $("target").add(new Option("", ""));
+  $("target").options[0].textContent = T.choose;
+  const view = shown(), good = view.filter(i => i.ok), bad = items.filter(i => i.ok === false).length, target = $("target");
+  $("count").textContent = T.count(items.length, bad);
+  $("empty").hidden = !!view.length; $("emptytext").textContent = items.length ? T.nomatch : T.drop; $("emptynote").hidden = !!items.length;
+  $("go").disabled = !ready || broken || !!busy || !good.length || !target.value;
+  label("go", broken ? T.stopped : !ready ? T.loading : busy || (!good.length ? T.needfile : !target.value ? T.needver : view.length < items.length ? T.gofound(good.length, items.length) : T.go(good.length)));
+  for (const id of ["remove", "clear", "undo", "pick", "pickdir"]) $(id).disabled = !!busy;
+  $("again").disabled = !last;
+  const saved = memory;
+  $("checkhelp").hidden = !!saved; $("forget").hidden = !saved; $("check").disabled = !ready || !!busy;
+  label("check", busy === T.checking ? busy : saved ? T.recheck : T.checkbtn);
+  $("otherdir").hidden = !saved || !window.showDirectoryPicker; $("otherdir").disabled = $("check").disabled;
+  const day = t => new Date(t).toLocaleDateString(lang === "th" ? "th-TH" : "en-GB", {day: "numeric", month: "short", year: "numeric"});
+  say("checked", saved && T.checked(saved.names.length, day(saved.at)));
+  say("oldlist", outdated() && T.oldlist(day(saved.newest)));
+  $("heads").replaceChildren(...COLS.map((c, n) => {
+    const th = el("th", "c-" + c), b = el("button", "", T.heads[n] + (sort && sort.col === c ? sort.dir > 0 ? " ▲" : " ▼" : "")); b.type = "button";
+    b.onclick = () => { sort = {col: c, dir: sort && sort.col === c ? -sort.dir : 1}; render(); }; th.append(b); return th;
+  }));
+  $("list").replaceChildren(...view.map((i, n) => {
+    const tr = el("tr", i.ok === false || i.result && !i.result.ok ? "err" : i.result ? i.result.lost ? "warn" : "done" : i.mismatch ? "warn" : "");
+    for (const c of COLS) {
+      const td = el("td", "c-" + c);
+      if (c === "file") { const f = el("span", "fname"); f.append(icon(i.project ? "project" : "preset"), el("span", "", i.name)); td.append(f); }
+      else td.textContent = cell(i, c);
+      const lack = c === "count" && i.ok ? i.plugins.filter(p => p.state === "Missing").length : 0;
+      if (lack) td.append(el("span", "lack", T.lack(lack)));
+      tr.append(td);
+    }
+    tr.tabIndex = 0; tr.dataset.id = i.id;
+    tr.onclick = e => choose(view, n, e);
+    tr.onkeydown = e => {
+      const to = {ArrowDown: n + 1, ArrowUp: n - 1}[e.key];
+      if (to !== undefined && view[to]) { e.preventDefault(); $("list").children[to].focus(); choose(view, to, e); }
+      else if (e.key === " " || e.key === "Enter") { e.preventDefault(); choose(view, n, e); }
+    };
+    return tr;
+  }));
+  select();
+}
+function choose(view, n, e) {
+  if (e.shiftKey) { const [a, b] = [Math.min(anchor, n), Math.max(anchor, n)]; chosen = new Set(view.slice(a, b + 1).map(i => i.id)); }
+  else if (e.ctrlKey || e.metaKey) { chosen.has(view[n].id) ? chosen.delete(view[n].id) : chosen.add(view[n].id); anchor = n; }
+  else { chosen = new Set([view[n].id]); anchor = n; }
+  summary = chosen.size > 1; select();
+}
+const picked = () => shown().filter(i => chosen.has(i.id));
+function outName(i) { const v = $("target").value.split("."), dot = i.name.lastIndexOf("."); return `${i.name.slice(0, dot)} [FL ${v[0]}.${v[1]}]${i.name.slice(dot)}`; }
+
+// ---------- แผงปลั๊กอินด้านขวา
+function select() {
+  for (const tr of $("list").children) tr.ariaSelected = String(chosen.has(+tr.dataset.id));
+  const sel = picked(), one = sel.length === 1 ? sel[0] : null, first = one || sel[0] || shown().find(i => i.ok);
+  $("dest").lastElementChild.textContent = first && first.ok && $("target").value ? T.dest(outName(first)) : T.destnone;
+  const all = sel.filter(i => i.ok).flatMap(i => i.plugins), list = summary && $("hide").checked ? all.filter(p => p.state !== "Stock") : all;
+  $("ptitle").textContent = one ? one.name.replace(/\.[^.]+$/, "") : sel.length ? T.many(sel.length) : T.selectone; $("ptitle").title = one ? one.name : "";
+  $("psub").textContent = one && one.ok === false ? one.error : T.plugins(list.length);
+  $("tabslots").textContent = one && one.project ? T.tabplugins : T.slots; $("tabslots").disabled = sel.length > 1;
+  $("tabslots").ariaPressed = String(!summary); $("tabsum").ariaPressed = String(summary); $("hidewrap").hidden = !summary;
+  const li = (cls, num, name, state) => { const e = el("li", cls + (state === "Missing" ? " Missing" : "")); if (num) e.append(el("b", "", num)); const s = el("span", "", name); s.title = name; e.append(s); if (state) e.append(dot(state)); return e; };
+  const rows = [];
+  if (summary) for (const [vendor, names] of groups(list)) { rows.push(li("sum head", "", `${vendor}  (${[...names.values()].reduce((a, p) => a + p.n, 0)})`)); for (const [name, p] of names) rows.push(li("sum", "", name + (p.n > 1 ? `  ×${p.n}` : ""), p.state)); }
+  else {
+    const by = new Map(one && one.ok ? one.plugins.map(p => [p.slot, p]) : []);
+    for (let k = 1; k <= Math.max(10, ...by.keys()); k++) { const p = by.get(k); rows.push(p ? li("", k, p.name, p.state) : li("none", k, "—")); }
+  }
+  $("plugins").replaceChildren(...rows);
+  const n = {}; for (const p of list) if (p.state) n[p.state] = (n[p.state] || 0) + 1;
+  const marks = Object.keys(T.state).filter(k => n[k]).map(k => { const s = el("span"); s.append(dot(k), `${n[k]} ${T.state[k]}`); return s; });
+  if (!memory && all.length) { const b = el("button", "", T.legendnone); b.type = "button"; b.onclick = openCheck; marks.push(b); }
+  if (memory && n.Missing) { const b = el("button", "", T.wrongred); b.type = "button"; b.onclick = () => { openCheck(); if (!outdated()) $("nofolder").open = true; }; marks.push(b); }
+  $("legend").replaceChildren(...marks);
+  $("copylist").disabled = $("savelist").disabled = !all.length; $("savelist").title = $("savelist").ariaLabel = T.savelist; if (!copying) label("copylist", T.copylist);
+}
+function groups(list) {
+  const g = new Map();
+  for (const p of list) { if (!g.has(p.vendor)) g.set(p.vendor, new Map()); const m = g.get(p.vendor), x = m.get(p.name) || {n: 0, state: p.state}; x.n++; m.set(p.name, x); }
+  return g;
+}
+let copying = false;
+$("tabslots").onclick = () => { summary = false; select(); };
+$("tabsum").onclick = () => { summary = true; select(); };
+$("hide").onchange = select;
+// withState: ใส่สถานะต่อท้ายชื่อ (มีในเครื่อง / ไม่เจอ) และซ่อนปลั๊กอินที่มากับ FL ตามที่ติ๊กไว้ใน Summary
+function listing(withState) {
+  const sel = picked().filter(i => i.ok), out = [];
+  const keep = i => withState && summary && $("hide").checked ? i.plugins.filter(p => p.state !== "Stock") : i.plugins;
+  const say = p => withState && T.state[p.state] ? ` - ${T.state[p.state]}` : "";
+  for (const i of sel) out.push(i.name, "FL Studio " + (i.version || "—"), ...keep(i).map(p => `${p.slot}. ${p.name}${say(p)}`), "");
+  const all = sel.flatMap(keep); out.push(T.sum, T.plugins(all.length));
+  for (const [v, names] of groups(all)) out.push("", v, ...[...names].map(([name, p]) => "  " + name + (p.n > 1 ? ` ×${p.n}` : "") + say(p)));
+  return out;
+}
+$("savelist").onclick = () => {
+  const sel = picked().filter(i => i.ok); if (!sel.length) return;
+  const name = sel.length === 1 ? sel[0].name.replace(/\.[^.]+$/, "") : `${sel.length} files`;
+  saveAs(`${name} - plugins.txt`, "\ufeff" + listing(true).join("\r\n") + "\r\n", "text/plain;charset=utf-8");
+};
+$("copylist").onclick = async () => {
+  const out = listing(false);
+  try { await navigator.clipboard.writeText(out.join("\n")); copying = true; label("copylist", T.copiedlist); setTimeout(() => { copying = false; select(); }, 1400); } catch (e) { console.error(e); }
+};
+
+// ---------- เอาออกจากตาราง / เลิกทำ
+function forgetOld() { if (undoable) for (const i of undoable.items) if (!items.includes(i)) call("remove", i.id); undoable = null; }
+function drop(gone) {
+  forgetOld(); undoable = {items, chosen}; const out = new Set(gone);
+  items = items.filter(i => !out.has(i)); chosen = new Set(); if (!items.length) { last = null; $("find").value = ""; }
+  render(); toast(T.removed(gone.length), {undo: true});
+}
+$("remove").onclick = () => { const sel = picked(); sel.length ? drop(sel) : toast(items.length ? T.selectfirst : T.isempty); };
+$("clear").onclick = () => items.length ? drop(items) : toast(T.isempty);
+$("undo").onclick = () => { if (!undoable || busy) return; const back = undoable, now = new Set(back.items); items = [...back.items, ...items.filter(i => !now.has(i))]; chosen = back.chosen; undoable = null; toast(); render(); refresh().then(select); };
+addEventListener("keydown", e => {
+  if (e.target.matches("input,select") || $("dlg").open || busy) return;
+  if (e.key === "Delete") $("remove").click();
+  else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "a" && items.length) { e.preventDefault(); chosen = new Set(shown().map(i => i.id)); summary = chosen.size > 1; select(); }
+  else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z" && undoable) { e.preventDefault(); $("undo").click(); }
+});
+$("find").oninput = render;
+
+// ---------- ใส่ไฟล์
+const usable = f => /\.(fst|flp)$/i.test(f.name);
+function addFiles(list, folder) { queue = queue.then(() => addNow(list, folder)).catch(e => { console.error(e); busy = ""; render(); }); return queue; }
+async function addNow(list, folder) {
+  forgetOld(); toast(); last = null; $("find").value = ""; items.forEach(i => delete i.result);
+  const good = list.filter(usable), key = f => [f.name, f.size, f.lastModified].join("|"), known = new Set(items.map(i => i.key));
+  let added = 0, firstNew = null;
+  for (const [n, f] of good.entries()) {
+    if (known.has(key(f))) continue;
+    known.add(key(f)); busy = T.reading(n + 1, good.length); $("go").disabled = true; label("go", busy);
+    const i = {id: nextId++, key: key(f), name: f.name};
+    try {
+      const bytes = new Uint8Array(await f.arrayBuffer());
+      Object.assign(i, await call("add", i.id, f.name, bytes, lang));
+      if (i.ok) i.plugins = await call("plugin_list", i.id);
+    } catch (e) { i.ok = false; i.error = e.message; }
+    items.push(i); added++; firstNew = firstNew || i;
+  }
+  busy = "";
+  const other = folder ? 0 : list.length - good.length;
+  if (firstNew) { chosen = new Set([firstNew.id]); summary = false; }
+  if (other) toast(T.skipped(other)); else if (!good.length) toast(T.empty); else if (!added) toast(T.dup);
+  render();
+}
+async function walk(entry, out, depth = 0) {   // โฟลเดอร์ที่ลากมาวาง ข้าม Backup ที่ FL เก็บ autosave
+  if (entry.isFile) return out.push(await new Promise((a, b) => entry.file(a, b)));
+  if (depth && entry.name.toLowerCase() === "backup") return;
+  const reader = entry.createReader();
+  for (;;) { const part = await new Promise((a, b) => reader.readEntries(a, b)); if (!part.length) break; for (const e of part) await walk(e, out, depth + 1); }
+}
+addEventListener("dragover", e => { e.preventDefault(); $("drop").classList.add("over"); });
+addEventListener("dragleave", e => { if (!e.relatedTarget) $("drop").classList.remove("over"); });
+addEventListener("drop", async e => {
+  e.preventDefault(); $("drop").classList.remove("over");
+  const entries = [...e.dataTransfer.items].map(x => x.webkitGetAsEntry && x.webkitGetAsEntry()).filter(Boolean), plain = [...e.dataTransfer.files];
+  if (!entries.length) return plain.length && addFiles(plain);
+  const out = []; for (const x of entries) await walk(x, out).catch(console.error);
+  addFiles(out, entries.some(x => x.isDirectory));
+});
+$("pick").onclick = () => $("files").click();
+$("pickdir").onclick = () => $("folder").click();
+$("files").onchange = e => { addFiles([...e.target.files]); e.target.value = ""; };
+$("folder").onchange = e => { addFiles([...e.target.files].filter(f => !/\/backup\//i.test(f.webkitRelativePath.replace(/^[^/]*/, ""))), true); e.target.value = ""; };
+
+// ---------- แปลง
+function saveAs(name, data, type) {
+  const a = el("a"); a.href = URL.createObjectURL(new Blob([data], {type})); a.download = name;
+  document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+}
+const download = () => saveAs(last.name, last.data, "application/octet-stream");
+$("go").onclick = async () => {
+  if (busy) return;
+  const todo = shown().filter(i => i.ok); if (!todo.length) return;
+  busy = T.busy; last = null; toast(); render();
+  try {
+    const out = await call("convert", JSON.stringify(todo.map(i => i.id)), $("target").value, lang);
+    for (const r of out.results) items.find(i => i.id === r.id).result = r;
+    const ok = out.results.filter(r => r.ok).length, bad = out.results.length - ok;
+    if (ok) { last = {name: out.name, data: out.data}; download(); }
+    toast([ok && T.done(ok, out.name), bad && T.failed(bad)].filter(Boolean).join("\n"), {bad: !!bad});
+  } catch (e) { console.error(e); toast(e.message, {bad: true}); }
+  busy = ""; render();
+};
+$("again").onclick = download;
+$("target").onchange = () => { store.set("target", $("target").value); last = null; toast(); items.forEach(i => delete i.result); render(); };
+
+// ---------- เช็กปลั๊กอินในเครื่อง
+const INSIDE = [[], ["Installed"], ["Plugin database", "Installed"], ["Presets", "Plugin database", "Installed"], ["FL Studio", "Presets", "Plugin database", "Installed"], ["Image-Line", "FL Studio", "Presets", "Plugin database", "Installed"]];
+async function nfoFrom(dir, out, depth = 0) {
+  for await (const h of dir.values()) {
+    if (h.kind === "directory") { if (depth < 5) await nfoFrom(h, out, depth + 1); }
+    else if (h.name.toLowerCase().endsWith(".nfo")) out.push(await h.getFile());
+  }
+}
+async function findInstalled(root) {
+  for (const path of INSIDE.slice(1)) {
+    try { let d = root; for (const p of path) d = await d.getDirectoryHandle(p); return d; } catch { /* ลองที่ถัดไป */ }
+  }
+  if (root.name.toLowerCase() === "installed") return root;
+  // เลือกโฟลเดอร์อื่นที่ครอบอยู่: หาต่อให้ แต่จำกัดไว้ไม่ให้ค้นทั้งไดรฟ์
+  let level = [root], left = 400;
+  for (let depth = 0; depth < 5; depth++) {
+    const next = [];
+    for (const d of level) {
+      try {
+        for await (const h of d.values()) {
+          if (h.kind !== "directory") continue;
+          if (h.name.toLowerCase() === "plugin database") { try { return await h.getDirectoryHandle("Installed"); } catch { /* ไม่ใช่อันนี้ */ } }
+          if (left-- > 0) next.push(h);
+        }
+      } catch { /* โฟลเดอร์ที่เปิดไม่ได้ */ }
+    }
+    level = next;
+  }
+  return null;
+}
+// FL เขียนรายชื่อใหม่ทุกครั้งที่สแกน ถ้าเก่ากว่า 60 วันอาจเป็นชุดที่เลิกใช้แล้ว (เช่น ย้าย User data folder ไปที่อื่น)
+function outdated() { return !!memory && !!memory.newest && Date.now() - memory.newest > 60 * 864e5; }
+async function learn(list) {
+  const names = list.length ? await call("set_installed", JSON.stringify(await Promise.all(list.map(f => f.text())))) : [];
+  if (!names.length) { if (memory) await call("restore_installed", JSON.stringify(memory.names)); return say("checksay", T.nonfo); }
+  memory = {names, at: Date.now(), newest: Math.max(...list.map(f => f.lastModified))}; store.set("installed", memory); await refresh();
+  if (outdated()) return;   // เปิดหน้าต่างค้างไว้ให้เห็นคำเตือน
+  $("dlg").close(); toast(items.length ? T.checkdone : T.checkadd);
+}
+async function refresh() { for (const i of items) if (i.ok) i.plugins = await call("plugin_list", i.id); }
+async function checking(work) {
+  say("checksay"); busy = T.checking; render();
+  try { await work(); } catch (e) { console.error(e); say("checksay", T.nonfo); }
+  busy = ""; render();
+}
+// จำโฟลเดอร์ที่เลือกไว้ในเบราว์เซอร์นี้ (IndexedDB) ครั้งหน้ากดเช็กใหม่ได้เลยไม่ต้องเลือกซ้ำ
+function kept(mode, value) {
+  return new Promise(done => {
+    const open = indexedDB.open("fst", 1); open.onupgradeneeded = () => open.result.createObjectStore("kv"); open.onerror = () => done(null);
+    open.onsuccess = () => {
+      const db = open.result, tx = db.transaction("kv", mode === "get" ? "readonly" : "readwrite"), kv = tx.objectStore("kv");
+      let q; try { q = mode === "get" ? kv.get("dir") : mode === "put" ? kv.put(value, "dir") : kv.delete("dir"); } catch (e) { console.warn(e); }
+      tx.oncomplete = () => { db.close(); done(q && mode === "get" ? q.result || null : null); }; tx.onerror = tx.onabort = () => { db.close(); done(null); };
+    };
+  });
+}
+function readDir(root) {
+  return checking(async () => { const d = await findInstalled(root), out = []; if (d) await nfoFrom(d, out); await learn(out); if (out.length) await kept("put", root); });
+}
+async function chooseDir() {
+  if (!window.showDirectoryPicker) return $("nfo").click();
+  let root; try { root = await showDirectoryPicker({id: "fldata", startIn: "documents", mode: "read"}); } catch (e) { if (e.name !== "AbortError") $("nfo").click(); return; }
+  await readDir(root);
+}
+$("check").onclick = async () => {
+  const root = memory && await kept("get");
+  if (root) { try { if (await root.requestPermission({mode: "read"}) === "granted") return await readDir(root); } catch (e) { console.warn(e); } }
+  await chooseDir();
+};
+$("otherdir").onclick = chooseDir;
+$("copy").onclick = async () => {
+  try { await navigator.clipboard.writeText($("path").textContent); label("copy", T.copied); setTimeout(() => label("copy", T.copy), 1500); }
+  catch { getSelection().selectAllChildren($("path")); }
+};
+$("nfo").onchange = e => {
+  const all = [...e.target.files].filter(f => /(^|\/)installed\/.*\.nfo$/i.test(f.webkitRelativePath)); e.target.value = ""; checking(() => learn(all));
+};
+$("forget").onclick = async () => { memory = null; store.set("installed", null); await kept("delete"); await call("restore_installed", "[]"); await refresh(); render(); };
+$("lang").onclick = () => { lang = lang === "th" ? "en" : "th"; store.set("lang", lang); toast(); say("checksay"); render(); };
+function openCheck() { say("checksay"); $("dlg").showModal(); }
+$("opencheck").onclick = openCheck;
+$("close").onclick = () => $("dlg").close();
+$("dlg").onclick = e => { if (e.target === $("dlg")) $("dlg").close(); };
+function theme(name) { document.documentElement.dataset.theme = name; $("theme").ariaChecked = String(name === "dark"); }
+$("theme").onclick = () => { const n = document.documentElement.dataset.theme === "dark" ? "light" : "dark"; store.set("theme", n); theme(n); };
+theme(store.get("theme") === "light" ? "light" : "dark");
+
+memory = store.get("installed");
+document.querySelector(".wave").innerHTML = Array.from({length: 9}, (_, k) => {
+  let d = ""; for (let x = 0; x <= 1200; x += 20) d += (x ? "L" : "M") + x + " " + (38 + Math.sin(x / 170 + k * .35) * (8 + k * 3)).toFixed(1);
+  return `<path d="${d}"/>`;
+}).join("");
+render();
