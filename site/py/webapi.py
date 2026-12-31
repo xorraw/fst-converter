@@ -9,6 +9,7 @@ import plugins
 
 WORK = "/tmp/fst"
 files = {}          # id -> {"name", "data", "info", "slots"}
+complete = False    # มีรายชื่อครบพอจะบอกว่าไม่เจอ
 installed = None    # รายชื่อปลั๊กอินในเครื่องผู้ใช้ (None = ยังไม่ได้เช็ก)
 
 
@@ -48,7 +49,7 @@ def plugin_list(fid):
     out = []
     for j, p in sorted(files[fid]["slots"].items()):
         if installed is not None:
-            state = plugins.status(p, installed, True)
+            state = plugins.status(p, installed, complete)
         else:
             state = "Stock" if p[3] else ""
         out.append({"slot": j + 1, "name": p[1], "vendor": p[0], "state": state})
@@ -74,23 +75,37 @@ def read_nfo(text):
     return found
 
 
-def set_installed(texts_json):
-    global installed
+def read_list(texts_json):
+    """ไฟล์ .nfo ทั้งหมด -> ชื่อที่ใช้เทียบ"""
     found = set()
     for text in json.loads(texts_json):
         found |= read_nfo(text)
-    installed = found or None
     return json.dumps(sorted(found))
 
 
-def restore_installed(names_json):
-    global installed
-    installed = set(json.loads(names_json)) or None
+def set_installed(names_json, sure):
+    """sure = มีรายชื่อจาก FL ครบแล้ว จึงบอกว่า ไม่เจอ ได้ ถ้ามีแค่บางโฟลเดอร์จะเป็น ไม่แน่ใจ"""
+    global installed, complete
+    installed, complete = set(json.loads(names_json)) or None, bool(sure)
 
 
-def convert(ids_json, version, lang="th"):
+def target_of(version, own="", build=""):
+    return plugins.custom_target(own, build) if version == "custom" else fc.find_version(version)
+
+
+def custom_info(own, build, lang="th"):
+    """เวอร์ชั่นที่จะได้จากเลขที่พิมพ์เอง (null = เลขใช้ไม่ได้)"""
+    t = plugins.custom_target(own, build)
+    if not t:
+        return "null"
+    p, tr = t.version.split("."), _tr(lang)
+    return json.dumps({"version": t.version, "text": " • ".join((fc.marketing_name(t.version), tr("เวอร์ชั่น ", "version ") + ".".join(p[:3]),
+                                                               "build " + p[3] if len(p) > 3 else tr("ไม่มี build", "no build")))})
+
+
+def convert(ids_json, version, lang="th", own="", build=""):
     """แปลงทุกไฟล์ คืน (สรุป JSON, ชื่อไฟล์ที่จะดาวน์โหลด, ข้อมูล) หลายไฟล์รวมเป็น .zip"""
-    target = fc.find_version(version)
+    target = target_of(version, own, build)
     tag = "FL " + ".".join(map(str, target.tuple[:2]))
     results, made, used = [], [], set()
     for fid in json.loads(ids_json):

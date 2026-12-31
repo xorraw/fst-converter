@@ -1,14 +1,14 @@
 @font-face{font-family:"Prompt";font-weight:600;font-style:normal;font-display:swap;src:url(font/prompt-latin-600-normal.woff2) format("woff2")}
 @font-face{font-family:"Prompt";font-weight:600;font-style:normal;font-display:swap;src:url(font/prompt-thai-600-normal.woff2) format("woff2");unicode-range:U+0E01-0E5B,U+200C-200D,U+25CC}
 /* ฟอนต์ IBM Plex Sans Thai (SIL OFL) ดู font/LICENSE.txt */
-@font-face{font-family:"Plex Thai";font-weight:400;font-display:swap;src:url(font/ibm-plex-sans-thai-latin-400-normal.woff2) format("woff2")}
-@font-face{font-family:"Plex Thai";font-weight:400;font-display:swap;src:url(font/ibm-plex-sans-thai-thai-400-normal.woff2) format("woff2");unicode-range:U+0E01-0E5B,U+200C-200D,U+25CC}
-@font-face{font-family:"Plex Thai";font-weight:500;font-display:swap;src:url(font/ibm-plex-sans-thai-latin-500-normal.woff2) format("woff2")}
-@font-face{font-family:"Plex Thai";font-weight:500;font-display:swap;src:url(font/ibm-plex-sans-thai-thai-500-normal.woff2) format("woff2");unicode-range:U+0E01-0E5B,U+200C-200D,U+25CC}
-@font-face{font-family:"Plex Thai";font-weight:600;font-display:swap;src:url(font/ibm-plex-sans-thai-latin-600-normal.woff2) format("woff2")}
-@font-face{font-family:"Plex Thai";font-weight:600;font-display:swap;src:url(font/ibm-plex-sans-thai-thai-600-normal.woff2) format("woff2");unicode-range:U+0E01-0E5B,U+200C-200D,U+25CC}
-@font-face{font-family:"Plex Thai";font-weight:700;font-display:swap;src:url(font/ibm-plex-sans-thai-latin-700-normal.woff2) format("woff2")}
-@font-face{font-family:"Plex Thai";font-weight:700;font-display:swap;src:url(font/ibm-plex-sans-thai-thai-700-normal.woff2) format("woff2");unicode-range:U+0E01-0E5B,U+200C-200D,U+25CC}
+@font-face{font-family:"Plex Thai";ascent-override:117%;descent-override:48%;line-gap-override:0%;font-weight:400;font-display:swap;src:url(font/ibm-plex-sans-thai-latin-400-normal.woff2) format("woff2")}
+@font-face{font-family:"Plex Thai";ascent-override:117%;descent-override:48%;line-gap-override:0%;font-weight:400;font-display:swap;src:url(font/ibm-plex-sans-thai-thai-400-normal.woff2) format("woff2");unicode-range:U+0E01-0E5B,U+200C-200D,U+25CC}
+@font-face{font-family:"Plex Thai";ascent-override:117%;descent-override:48%;line-gap-override:0%;font-weight:500;font-display:swap;src:url(font/ibm-plex-sans-thai-latin-500-normal.woff2) format("woff2")}
+@font-face{font-family:"Plex Thai";ascent-override:117%;descent-override:48%;line-gap-override:0%;font-weight:500;font-display:swap;src:url(font/ibm-plex-sans-thai-thai-500-normal.woff2) format("woff2");unicode-range:U+0E01-0E5B,U+200C-200D,U+25CC}
+@font-face{font-family:"Plex Thai";ascent-override:117%;descent-override:48%;line-gap-override:0%;font-weight:600;font-display:swap;src:url(font/ibm-plex-sans-thai-latin-600-normal.woff2) format("woff2")}
+@font-face{font-family:"Plex Thai";ascent-override:117%;descent-override:48%;line-gap-override:0%;font-weight:600;font-display:swap;src:url(font/ibm-plex-sans-thai-thai-600-normal.woff2) format("woff2");unicode-range:U+0E01-0E5B,U+200C-200D,U+25CC}
+@font-face{font-family:"Plex Thai";ascent-override:117%;descent-override:48%;line-gap-override:0%;font-weight:700;font-display:swap;src:url(font/ibm-plex-sans-thai-latin-700-normal.woff2) format("woff2")}
+@font-face{font-family:"Plex Thai";ascent-override:117%;descent-override:48%;line-gap-override:0%;font-weight:700;font-display:swap;src:url(font/ibm-plex-sans-thai-thai-700-normal.woff2) format("woff2");unicode-range:U+0E01-0E5B,U+200C-200D,U+25CC}
 
 :root{--bg:#0c0f12;--panel:#14181c;--field:#1b2025;--hover:#232a30;--line:#283038;--text:#e6ebef;--muted:#96a2ad;--accent:#4cc3d6;--accent2:#2b9fb5;--on:#04191e;--dim:#10303a;--ok:#4fd08e;--warn:#f0b35a;--bad:#ff7676;--stock:#8b97a3;--other:#f0934f;--glow:#4cc3d626;--shadow:0 1px 0 #ffffff08 inset,0 8px 24px #00000040;color-scheme:dark}
 [data-theme=light]{--bg:#e9eef2;--panel:#fff;--field:#f3f6f8;--hover:#e6ecf0;--line:#cfd8df;--text:#17202a;--muted:#566370;--accent:#0b7285;--accent2:#0a6374;--on:#fff;--dim:#d6eff3;--ok:#177a45;--warn:#8f5200;--bad:#c01f2e;--stock:#66727e;--other:#a94e0a;--glow:#0b728514;--shadow:0 1px 2px #17202a12,0 6px 18px #17202a0f;color-scheme:light}
@@ -20,7 +20,7 @@ h1,h2,p,ul{margin:0;padding:0}
 .ic{width:18px;height:18px;flex:none;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 button,select{font:inherit;font-weight:500;color:var(--text);background:var(--field);border:1px solid var(--line);border-radius:10px;padding:0 16px;height:42px;transition:background .15s,border-color .15s,color .15s,transform .1s}
 button{cursor:pointer;white-space:nowrap;display:inline-flex;align-items:center;justify-content:center;gap:8px}
-button:hover:not(:disabled),select:hover{background:var(--hover)}
+button:hover:not(:disabled),a.small:hover{background-color:var(--hover)}select:hover:not(:disabled){background-color:var(--hover)}
 button:active:not(:disabled){transform:translateY(1px)}
 button:disabled{color:var(--muted);cursor:not-allowed}
 :focus-visible{outline:2px solid var(--accent);outline-offset:2px}
@@ -124,12 +124,6 @@ summary{cursor:pointer;color:var(--accent)}
 .lead{font-size:16px;font-weight:500}
 #nofolder p{white-space:pre-line;margin-top:6px}
 .note{color:var(--muted);font-size:13px}
-.shot{border:1px solid var(--line);border-radius:12px;overflow:hidden;margin:12px 0;background:var(--field)}
-.bar1{display:flex;align-items:center;gap:8px;padding:8px 8px 8px 14px;border-bottom:1px solid var(--line)}
-code{flex:1;font:500 14px/1.5 Consolas,ui-monospace,monospace;overflow-wrap:anywhere;user-select:all}
-.folders{display:flex;justify-content:center;padding:14px 8px}
-.folders span{display:grid;justify-items:center;gap:4px;padding:10px 18px;border:2px solid var(--accent);border-radius:12px;color:var(--accent);background:var(--dim);font-weight:600}
-.folders .ic{width:38px;height:38px;stroke-width:1.3}
 
 @media (max-width:1150px){.c-type{display:none}main{grid-template-columns:minmax(0,1fr) 280px}}
 @media (max-width:1000px){.setup{grid-template-columns:minmax(0,1fr)}.setup .line button{flex:1;min-width:0}.c-version{display:none}}
@@ -179,7 +173,61 @@ th{background:var(--solid);border-radius:0}
 .big{background:var(--dim)}
 #empty{border-radius:18px}
 dialog{background:var(--solid);border-radius:26px;padding:28px}
-.shot{border-radius:18px}.folders span{border-radius:16px}dialog .main{height:46px}
+dialog .main{height:46px}
 html{background:#07050d}html[data-theme=light]{background:#efe9ff}
 @media (max-width:760px){header{padding:12px 14px}main{padding:4px 12px 16px}.brand h1{font-size:22px}.bar .icon{width:46px}.bar .main{padding:0 8px;font-size:14px}}
-@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+
+/* ---------- รอบปรับหน้าตา: ระยะ ความโค้ง hover ปุ่มติดต่อ กำหนดเวอร์ชั่นเอง */
+.tools.end{justify-self:end;align-items:center}
+#contact{height:32px;display:inline-flex;align-items:center;gap:8px;color:var(--text);background:var(--field);border:1px solid var(--line);text-decoration:none;font-weight:500;white-space:nowrap}
+#contact .ic{fill:#8f9bff;stroke:none;width:18px;height:18px}[data-theme=light] #contact .ic{fill:#5865f2}
+#contact:hover{border-color:#8f9bff;background:#5865f233}
+#theme:hover{background:var(--field)!important}
+
+/* ลูกศรวาดเอง ของเบราว์เซอร์ชิดขอบเกินไป */
+select{appearance:none;padding:0 42px 0 18px;background-image:url(chevron.svg);background-repeat:no-repeat;background-position:right 16px center;background-size:16px;text-overflow:ellipsis}
+.tagrow{display:flex;align-items:center;justify-content:space-between;gap:10px;min-width:0}
+.link{height:auto;border:0;background:none!important;padding:0;gap:5px;color:var(--accent);font-size:13px;border-radius:6px}.link .ic{width:15px;height:15px}.link:hover{text-decoration:underline;text-underline-offset:3px}
+#own{grid-column:1/-1;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px 16px;border-top:1px solid var(--line);padding-top:12px;margin-top:4px}
+#own input{width:100%;height:42px;font:inherit;color:var(--text);background:var(--field);border:1px solid var(--line);border-radius:99px;padding:0 18px}
+#own input::placeholder{color:var(--muted);opacity:.7}
+#cinfo{flex:1;align-content:center;font-size:13px}#cinfo.warn{color:var(--warn)}
+
+/* กรอบเส้นประห่างจากหัวตารางเท่ากับด้านข้างและด้านล่าง */
+.scroll{padding:0 14px 72px}
+#empty{inset:45px 14px 14px}
+
+/* แถบแจ้ง: ลอยเหนือเส้นประ เลื่อนขึ้นมานุ่มๆ */
+#toast{bottom:44px;padding:12px 20px;border-radius:99px;animation:rise .28s cubic-bezier(.2,.8,.3,1);box-shadow:0 14px 44px #000a}
+#toast:has(#undo:not([hidden])){padding-right:12px}
+@keyframes rise{from{opacity:0;transform:translate(-50%,14px)}}
+
+.tabs{padding:5px;border-radius:24px}.tabs button{height:36px;border-radius:19px}
+#hidewrap{height:26px;padding-left:6px;gap:10px;line-height:1;cursor:pointer;align-self:flex-start}
+#hidewrap input{appearance:none;flex:none;width:18px;height:18px;border:1.5px solid var(--muted);border-radius:6px;display:grid;place-items:center;cursor:pointer}
+#hidewrap input:checked{background:var(--accent2);border-color:var(--accent2)}#hidewrap input:checked::after{content:"";width:9px;height:5px;border:solid #fff;border-width:0 0 2px 2px;transform:translateY(-1px) rotate(-45deg)}
+#hidewrap:hover input{border-color:var(--accent)}
+
+/* hover นุ่ม */
+button,select,input,a.small,td,#plugins li,#theme i::after,summary{transition:background-color .28s ease,border-color .28s ease,color .28s ease,box-shadow .32s ease,filter .28s ease,left .22s ease,transform .16s ease}
+.main:hover:not(:disabled){filter:brightness(1.1);box-shadow:0 0 0 4px #a783ff47,0 12px 36px #8b5cf666}
+#plugins li:not(.none):not(.head):not(.Missing):hover{background:var(--hover)}
+
+dialog{max-height:calc(100% - 40px);overflow:auto;scrollbar-width:thin}
+#folders{list-style:none;display:grid;gap:6px;margin:4px 0 10px}
+#folders li{display:flex;align-items:center;gap:12px;background:var(--field);border-radius:14px;padding:8px 8px 8px 16px}
+#folders .ic{color:var(--accent)}#folders span{flex:1;min-width:0;overflow-wrap:anywhere}#folders b{display:block;font-weight:600;line-height:1.35}#folders small{color:var(--muted);font-size:12.5px}
+#folders button{width:32px;height:32px;padding:0;border:0;background:none;flex:none}#folders button .ic{color:inherit;width:16px;height:16px}
+.spots{display:grid;gap:8px;margin:14px 0}
+.spots>div{display:flex;align-items:center;gap:14px;padding:12px 18px;background:var(--field);border:1px solid var(--line);border-radius:18px}
+.spots .ic{width:30px;height:30px;stroke-width:1.4;color:var(--accent)}.spots b{display:block;font-weight:600;font-size:15px;line-height:1.4}.spots small{color:var(--muted);font-size:13px}
+.spots .hit{border:2px solid var(--accent2);background:var(--dim)}
+#checkhelp .note{white-space:pre-line}
+.split{display:flex;justify-content:center;align-items:flex-start;gap:8px;background:var(--field);border:1px solid var(--line);border-radius:18px;padding:16px;margin-bottom:16px}
+.split span{display:grid;justify-items:center;gap:2px}.split b,.split i{font:600 26px/1.2 "Prompt",sans-serif}.split span:first-child b{color:var(--accent)}.split span:last-child b{color:var(--ok)}.split i{color:var(--muted)}.split small{color:var(--muted);font-size:13px}
+#vsteps{margin:0 0 14px;padding:0;list-style:none;counter-reset:s;display:grid;gap:12px}
+#vsteps li{counter-increment:s;position:relative;padding-left:42px}#vsteps li::before{content:counter(s);position:absolute;left:0;top:1px;width:28px;height:28px;border-radius:50%;display:grid;place-items:center;background:var(--dim);color:var(--accent);font-weight:600}
+#vsteps b{display:block;font-weight:600}#vsteps span{color:var(--muted)}
+#vclose{margin-left:auto;padding:0 26px}
+@media (max-width:760px){#own{grid-template-columns:1fr 1fr}#own p{grid-column:1/-1}#contact{width:36px;padding:0;justify-content:center}#contact span{display:none}header{height:auto;row-gap:10px}.tools{flex-wrap:nowrap}.brand{grid-column:1/-1;grid-row:2;justify-self:center}#theme span{display:none}#theme{padding:0 6px}}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}

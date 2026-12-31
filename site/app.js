@@ -23,12 +23,11 @@ let broken = false;
 function fatal(why) { console.error(why); broken = true; render(); toast(T.fatal, {bad: true, keep: true}); }
 
 async function started() {
-  const saved = store.get("installed");
-  if (saved) await call("restore_installed", JSON.stringify(saved.names));
+  await share();
   const list = await call("versions"), want = store.get("target");
-  for (const v of list) $("target").add(new Option(v.label, v.id));
-  if (list.some(v => v.id === want)) $("target").value = want;
-  ready = true; render();
+  $("target").add(new Option(T.custom, "custom")); for (const v of list) $("target").add(new Option(v.label, v.id));
+  if (want === "custom" || list.some(v => v.id === want)) $("target").value = want;
+  await ownInfo(); ready = true; render(); rescan(false);   // โฟลเดอร์ที่เคยอนุญาตไว้ อ่านใหม่ให้เองเหมือนโปรแกรม
 }
 
 // ---------- ข้อความบนจอ
@@ -68,21 +67,27 @@ function render() {
   label("lang", T.other); $("find").placeholder = T.find; $("find").ariaLabel = T.find;
   for (const [id, text] of [["remove", T.remove], ["again", T.again]]) { $(id).title = text; $(id).ariaLabel = text; }
   if (!$("target").options.length) $("target").add(new Option("", ""));
-  $("target").options[0].textContent = T.choose;
+  $("target").options[0].textContent = T.choose; $("target").options[0].hidden = true; if ($("target").options[1]) $("target").options[1].textContent = T.custom;
+  $("own").hidden = $("target").value !== "custom"; $("cbuild").placeholder = T.autobuild; $("cinfo").textContent = own ? own.text : T.badver; $("cinfo").className = own ? "" : "warn";
+  $("vsteps").replaceChildren(...T.vsteps.map(([head, body]) => { const li = el("li"); li.append(el("b", "", head), el("span", "", body)); return li; }));
   const view = shown(), good = view.filter(i => i.ok), bad = items.filter(i => i.ok === false).length, target = $("target");
   $("count").textContent = T.count(items.length, bad);
   $("empty").hidden = !!view.length; $("emptytext").textContent = items.length ? T.nomatch : T.drop; $("emptynote").hidden = !!items.length;
-  $("go").disabled = !ready || broken || !!busy || !good.length || !target.value;
-  label("go", broken ? T.stopped : !ready ? T.loading : busy || (!good.length ? T.needfile : !target.value ? T.needver : view.length < items.length ? T.gofound(good.length, items.length) : T.go(good.length)));
+  $("go").disabled = !ready || broken || !!busy || !good.length || !aim();
+  label("go", broken ? T.stopped : !ready ? T.loading : busy || (!good.length ? T.needfile : !aim() ? target.value ? T.needown : T.needver : view.length < items.length ? T.gofound(good.length, items.length) : T.go(good.length)));
   for (const id of ["remove", "clear", "undo", "pick", "pickdir"]) $(id).disabled = !!busy;
   $("again").disabled = !last;
-  const saved = memory;
-  $("checkhelp").hidden = !!saved; $("forget").hidden = !saved; $("check").disabled = !ready || !!busy;
-  label("check", busy === T.checking ? busy : saved ? T.recheck : T.checkbtn);
-  $("otherdir").hidden = !saved || !window.showDirectoryPicker; $("otherdir").disabled = $("check").disabled;
+  const some = !!memory;
+  $("checkhelp").hidden = some; $("check").disabled = !ready || !!busy;
+  label("check", busy === T.checking ? busy : some && window.showDirectoryPicker ? T.recheck : T.checkbtn);
+  $("check").hidden = some && !window.showDirectoryPicker; $("otherdir").hidden = $("addnote").hidden = $("folders").hidden = !some; $("otherdir").disabled = $("check").disabled;
+  $("folders").replaceChildren(...(memory ? memory.folders : []).map(f => {
+    const li = el("li"), words = el("span"), b = el("button"); b.type = "button"; b.append(icon("x")); b.title = b.ariaLabel = T.takeout; b.disabled = !!busy; b.onclick = () => takeOut(f);
+    words.append(el("b", "", f.name), el("small", "", f.fl ? T.fromfl(f.names.length) : T.fromdir(f.names.length))); li.append(icon("folder"), words, b); return li;
+  }));
   const day = t => new Date(t).toLocaleDateString(lang === "th" ? "th-TH" : "en-GB", {day: "numeric", month: "short", year: "numeric"});
-  say("checked", saved && T.checked(saved.names.length, day(saved.at)));
-  say("oldlist", outdated() && T.oldlist(day(saved.newest)));
+  say("checked", some && T.checked(names().length, day(memory.at)));
+  say("oldlist", outdated() && T.oldlist(day(newest())));
   $("heads").replaceChildren(...COLS.map((c, n) => {
     const th = el("th", "c-" + c), b = el("button", "", T.heads[n] + (sort && sort.col === c ? sort.dir > 0 ? " ▲" : " ▼" : "")); b.type = "button";
     b.onclick = () => { sort = {col: c, dir: sort && sort.col === c ? -sort.dir : 1}; render(); }; th.append(b); return th;
@@ -115,13 +120,13 @@ function choose(view, n, e) {
   summary = chosen.size > 1; select();
 }
 const picked = () => shown().filter(i => chosen.has(i.id));
-function outName(i) { const v = $("target").value.split("."), dot = i.name.lastIndexOf("."); return `${i.name.slice(0, dot)} [FL ${v[0]}.${v[1]}]${i.name.slice(dot)}`; }
+function outName(i) { const v = aim().split("."), dot = i.name.lastIndexOf("."); return `${i.name.slice(0, dot)} [FL ${v[0]}.${v[1]}]${i.name.slice(dot)}`; }
 
 // ---------- แผงปลั๊กอินด้านขวา
 function select() {
   for (const tr of $("list").children) tr.ariaSelected = String(chosen.has(+tr.dataset.id));
   const sel = picked(), one = sel.length === 1 ? sel[0] : null, first = one || sel[0] || shown().find(i => i.ok);
-  $("dest").lastElementChild.textContent = first && first.ok && $("target").value ? T.dest(outName(first)) : T.destnone;
+  $("dest").lastElementChild.textContent = first && first.ok && aim() ? T.dest(outName(first)) : T.destnone;
   const all = sel.filter(i => i.ok).flatMap(i => i.plugins), list = summary && $("hide").checked ? all.filter(p => p.state !== "Stock") : all;
   $("ptitle").textContent = one ? one.name.replace(/\.[^.]+$/, "") : sel.length ? T.many(sel.length) : T.selectone; $("ptitle").title = one ? one.name : "";
   $("psub").textContent = one && one.ok === false ? one.error : T.plugins(list.length);
@@ -138,7 +143,7 @@ function select() {
   const n = {}; for (const p of list) if (p.state) n[p.state] = (n[p.state] || 0) + 1;
   const marks = Object.keys(T.state).filter(k => n[k]).map(k => { const s = el("span"); s.append(dot(k), `${n[k]} ${T.state[k]}`); return s; });
   if (!memory && all.length) { const b = el("button", "", T.legendnone); b.type = "button"; b.onclick = openCheck; marks.push(b); }
-  if (memory && n.Missing) { const b = el("button", "", T.wrongred); b.type = "button"; b.onclick = () => { openCheck(); if (!outdated()) $("nofolder").open = true; }; marks.push(b); }
+  if (memory && n.Missing) { const b = el("button", "", T.wrongred); b.type = "button"; b.onclick = openCheck; marks.push(b); }
   $("legend").replaceChildren(...marks);
   $("copylist").disabled = $("savelist").disabled = !all.length; $("savelist").title = $("savelist").ariaLabel = T.savelist; if (!copying) label("copylist", T.copylist);
 }
@@ -182,7 +187,7 @@ $("remove").onclick = () => { const sel = picked(); sel.length ? drop(sel) : toa
 $("clear").onclick = () => items.length ? drop(items) : toast(T.isempty);
 $("undo").onclick = () => { if (!undoable || busy) return; const back = undoable, now = new Set(back.items); items = [...back.items, ...items.filter(i => !now.has(i))]; chosen = back.chosen; undoable = null; toast(); render(); refresh().then(select); };
 addEventListener("keydown", e => {
-  if (e.target.matches("input,select") || $("dlg").open || busy) return;
+  if (e.target.matches("input,select") || $("dlg").open || $("vdlg").open || busy) return;
   if (e.key === "Delete") $("remove").click();
   else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "a" && items.length) { e.preventDefault(); chosen = new Set(shown().map(i => i.id)); summary = chosen.size > 1; select(); }
   else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z" && undoable) { e.preventDefault(); $("undo").click(); }
@@ -244,7 +249,7 @@ $("go").onclick = async () => {
   const todo = shown().filter(i => i.ok); if (!todo.length) return;
   busy = T.busy; last = null; toast(); render();
   try {
-    const out = await call("convert", JSON.stringify(todo.map(i => i.id)), $("target").value, lang);
+    const out = await call("convert", JSON.stringify(todo.map(i => i.id)), $("target").value, lang, $("cver").value, $("cbuild").value);
     for (const r of out.results) items.find(i => i.id === r.id).result = r;
     const ok = out.results.filter(r => r.ok).length, bad = out.results.length - ok;
     if (ok) { last = {name: out.name, data: out.data}; download(); }
@@ -253,7 +258,31 @@ $("go").onclick = async () => {
   busy = ""; render();
 };
 $("again").onclick = download;
-$("target").onchange = () => { store.set("target", $("target").value); last = null; toast(); items.forEach(i => delete i.result); render(); };
+// ---------- เวอร์ชั่นปลายทาง
+let own = null, ownBuild = false, ownAsk = 0;   // own = {version, text} จากเลขที่พิมพ์เอง (null = ใช้ไม่ได้)
+const aim = () => $("target").value === "custom" ? own ? own.version : "" : $("target").value;
+async function ownInfo() {
+  const mine = ++ownAsk, r = $("target").value === "custom" ? await call("custom_info", $("cver").value, $("cbuild").value, lang) : null;
+  if (mine === ownAsk) own = r;
+}
+function splitVersion() {   // เลขเต็ม 25.1.4.4951: 3 ตัวแรกคือเวอร์ชั่น ตัวที่ 4 คือ build
+  const p = $("cver").value.trim().split("."); if (p.length !== 4) return false;
+  $("cver").value = p.slice(0, 3).join("."); $("cbuild").value = p[3]; return true;
+}
+async function retarget() { store.set("target", $("target").value); if ($("target").value === "custom") store.set("own", [$("cver").value, $("cbuild").value]); last = null; toast(); items.forEach(i => delete i.result); await ownInfo(); render(); }
+let before = "";
+$("target").onfocus = () => { before = $("target").value; };
+$("target").onchange = () => {   // กำหนดเอง: เริ่มจากเลขของรุ่นที่เลือกอยู่ก่อน
+  if ($("target").value === "custom" && before && before !== "custom") { $("cver").value = before; $("cbuild").value = ""; ownBuild = false; splitVersion(); }
+  before = $("target").value; retarget();
+};
+$("cver").onchange = () => { if (!splitVersion() && !ownBuild) $("cbuild").value = ""; retarget(); };
+$("cbuild").onchange = () => { ownBuild = !!$("cbuild").value.trim(); retarget(); };
+for (const id of ["cver", "cbuild"]) $(id).oninput = () => ownInfo().then(render);
+[$("cver").value, $("cbuild").value] = store.get("own") || ["", ""]; ownBuild = !!$("cbuild").value;
+$("verhelp").onclick = () => $("vdlg").showModal();
+$("vclose").onclick = () => $("vdlg").close();
+$("vdlg").onclick = e => { if (e.target === $("vdlg")) $("vdlg").close(); };
 
 // ---------- เช็กปลั๊กอินในเครื่อง
 const INSIDE = [[], ["Installed"], ["Plugin database", "Installed"], ["Presets", "Plugin database", "Installed"], ["FL Studio", "Presets", "Plugin database", "Installed"], ["Image-Line", "FL Studio", "Presets", "Plugin database", "Installed"]];
@@ -285,15 +314,37 @@ async function findInstalled(root) {
   }
   return null;
 }
+// โฟลเดอร์ปลั๊กอินทั่วไป (เช่นที่ลง VST ไว้เอง) อ่านแค่ชื่อไฟล์
+const PLUGIN = /\.(dll|vst3|clap)$/i;
+async function pluginNames(dir, out = new Set(), left = {n: 30000}, depth = 0) {
+  try {
+    for await (const h of dir.values()) {
+      if (left.n-- < 0) break;
+      if (PLUGIN.test(h.name)) out.add(h.name.toLowerCase()); else if (h.kind === "directory" && depth < 8) await pluginNames(h, out, left, depth + 1);
+    }
+  } catch (e) { if (!depth) throw e; }
+  return out;
+}
+const names = () => [...new Set((memory ? memory.folders : []).flatMap(f => f.names))];
+const newest = () => memory ? Math.max(0, ...memory.folders.filter(f => f.fl).map(f => f.newest || 0)) : 0;
 // FL เขียนรายชื่อใหม่ทุกครั้งที่สแกน ถ้าเก่ากว่า 60 วันอาจเป็นชุดที่เลิกใช้แล้ว (เช่น ย้าย User data folder ไปที่อื่น)
-function outdated() { return !!memory && !!memory.newest && Date.now() - memory.newest > 60 * 864e5; }
-async function learn(list) {
-  const names = list.length ? await call("set_installed", JSON.stringify(await Promise.all(list.map(f => f.text())))) : [];
-  if (!names.length) { if (memory) await call("restore_installed", JSON.stringify(memory.names)); return say("checksay", T.nonfo); }
-  memory = {names, at: Date.now(), newest: Math.max(...list.map(f => f.lastModified))}; store.set("installed", memory); await refresh();
-  if (outdated()) return;   // เปิดหน้าต่างค้างไว้ให้เห็นคำเตือน
+function outdated() { return !!newest() && Date.now() - newest() > 60 * 864e5; }
+const share = () => call("set_installed", JSON.stringify(names()), !!memory && memory.folders.some(f => f.fl));
+async function remember() { if (memory && !memory.folders.length) memory = null; store.set("installed", memory); await share(); await refresh(); }
+async function fromFL(list) { return {fl: true, names: await call("read_list", JSON.stringify(await Promise.all(list.map(f => f.text())))), newest: Math.max(...list.map(f => f.lastModified))}; }
+async function readRoot(root) {   // {fl, names, newest} หรือ null ถ้าไม่มีอะไรเกี่ยวกับปลั๊กอิน
+  const d = await findInstalled(root), nfo = []; if (d) await nfoFrom(d, nfo);
+  const list = nfo.length ? await fromFL(nfo) : null; if (list && list.names.length) return list;
+  const found = [...await pluginNames(root)].sort(); return found.length ? {fl: false, names: found} : null;
+}
+async function keep(id, name, found) {
+  if (!found) return say("checksay", T.nonfo);
+  memory = memory || {folders: []}; const f = {id, name, ...found}, at = memory.folders.findIndex(x => x.id === id);
+  at < 0 ? memory.folders.push(f) : memory.folders[at] = f; memory.at = Date.now(); await remember();
+  if (outdated() || memory.folders.length > 1) return;   // เปิดหน้าต่างค้างไว้ให้เห็นคำเตือน / รายการโฟลเดอร์
   $("dlg").close(); toast(items.length ? T.checkdone : T.checkadd);
 }
+async function takeOut(f) { memory.folders = memory.folders.filter(x => x !== f); await kept("delete", f.id); say("checksay"); await remember(); render(); }
 async function refresh() { for (const i of items) if (i.ok) i.plugins = await call("plugin_list", i.id); }
 async function checking(work) {
   say("checksay"); busy = T.checking; render();
@@ -301,39 +352,61 @@ async function checking(work) {
   busy = ""; render();
 }
 // จำโฟลเดอร์ที่เลือกไว้ในเบราว์เซอร์นี้ (IndexedDB) ครั้งหน้ากดเช็กใหม่ได้เลยไม่ต้องเลือกซ้ำ
-function kept(mode, value) {
+function kept(mode, key, value) {
   return new Promise(done => {
     const open = indexedDB.open("fst", 1); open.onupgradeneeded = () => open.result.createObjectStore("kv"); open.onerror = () => done(null);
     open.onsuccess = () => {
       const db = open.result, tx = db.transaction("kv", mode === "get" ? "readonly" : "readwrite"), kv = tx.objectStore("kv");
-      let q; try { q = mode === "get" ? kv.get("dir") : mode === "put" ? kv.put(value, "dir") : kv.delete("dir"); } catch (e) { console.warn(e); }
+      let q; try { q = mode === "get" ? kv.get(key) : mode === "put" ? kv.put(value, key) : kv.delete(key); } catch (e) { console.warn(e); }
       tx.oncomplete = () => { db.close(); done(q && mode === "get" ? q.result || null : null); }; tx.onerror = tx.onabort = () => { db.close(); done(null); };
     };
   });
 }
-function readDir(root) {
-  return checking(async () => { const d = await findInstalled(root), out = []; if (d) await nfoFrom(d, out); await learn(out); if (out.length) await kept("put", root); });
+async function pickRoot() {   // null = ผู้ใช้กดยกเลิก
+  try { return await showDirectoryPicker({id: "fldata", startIn: "documents", mode: "read"}); }
+  catch (e) { if (e.name !== "AbortError") { console.warn(e); $("nfo").click(); } return null; }
 }
-async function chooseDir() {
+async function chooseDir(old) {   // old = โฟลเดอร์เดิมในรายการที่เลือกใหม่แทน
   if (!window.showDirectoryPicker) return $("nfo").click();
-  let root; try { root = await showDirectoryPicker({id: "fldata", startIn: "documents", mode: "read"}); } catch (e) { if (e.name !== "AbortError") $("nfo").click(); return; }
-  await readDir(root);
+  const root = await pickRoot(); if (!root) return;
+  await checking(async () => {
+    let id = old ? old.id : "d" + Date.now();   // เลือกโฟลเดอร์เดิมซ้ำ = อ่านใหม่ ไม่เพิ่มแถว
+    if (!old) for (const f of memory ? memory.folders : []) { const h = await kept("get", f.id); if (h && await h.isSameEntry(root)) id = f.id; }
+    const found = await readRoot(root); if (found) await kept("put", id, root); await keep(id, root.name, found);
+  });
+}
+// ask = ผู้ใช้กดเอง จึงขออนุญาตได้ ตอนเปิดเว็บจะอ่านเฉพาะโฟลเดอร์ที่เบราว์เซอร์ยังอนุญาตอยู่
+async function rescan(ask) {
+  if (!memory || !window.showDirectoryPicker) return;
+  let stale = 0, fresh = 0;
+  for (const f of [...memory.folders]) {
+    try {
+      const h = await kept("get", f.id); if (!h) { stale++; continue; }
+      const ok = await h.queryPermission({mode: "read"}) === "granted" || ask && await h.requestPermission({mode: "read"}) === "granted";
+      const found = ok && await readRoot(h); if (!found) { stale++; continue; }
+      Object.assign(f, found); fresh++;
+    } catch (e) { console.warn(e); stale++; }
+  }
+  if (!memory) return;
+  if (fresh) { memory.at = Date.now(); await remember(); }
+  if (ask) { if (stale) say("checksay", T.stale); else if (!outdated()) { $("dlg").close(); toast(T.checkdone); } } else if (fresh) render();
 }
 $("check").onclick = async () => {
-  const root = memory && await kept("get");
-  if (root) { try { if (await root.requestPermission({mode: "read"}) === "granted") return await readDir(root); } catch (e) { console.warn(e); } }
-  await chooseDir();
+  if (!memory) return chooseDir();
+  for (const f of memory.folders) if (!await kept("get", f.id)) return chooseDir(f);   // จำรายชื่อไว้ แต่เบราว์เซอร์ไม่ได้จำโฟลเดอร์
+  return checking(() => rescan(true));
 };
-$("otherdir").onclick = chooseDir;
-$("copy").onclick = async () => {
-  try { await navigator.clipboard.writeText($("path").textContent); label("copy", T.copied); setTimeout(() => label("copy", T.copy), 1500); }
-  catch { getSelection().selectAllChildren($("path")); }
+$("otherdir").onclick = () => chooseDir();
+$("nfo").onchange = e => {   // เบราว์เซอร์ที่เปิดโฟลเดอร์แบบจำไว้ไม่ได้ (Firefox, Safari)
+  const all = [...e.target.files]; e.target.value = ""; if (!all.length) return;
+  const root = all[0].webkitRelativePath.split("/")[0], nfo = all.filter(f => /(^|\/)installed\/.*\.nfo$/i.test(f.webkitRelativePath));
+  checking(async () => {
+    let found = nfo.length ? await fromFL(nfo) : null;
+    if (!found || !found.names.length) { const list = new Set(all.flatMap(f => f.webkitRelativePath.split("/").slice(1).filter(x => PLUGIN.test(x)).map(x => x.toLowerCase()))); found = list.size ? {fl: false, names: [...list].sort()} : null; }
+    await keep("n:" + root, root, found);
+  });
 };
-$("nfo").onchange = e => {
-  const all = [...e.target.files].filter(f => /(^|\/)installed\/.*\.nfo$/i.test(f.webkitRelativePath)); e.target.value = ""; checking(() => learn(all));
-};
-$("forget").onclick = async () => { memory = null; store.set("installed", null); await kept("delete"); await call("restore_installed", "[]"); await refresh(); render(); };
-$("lang").onclick = () => { lang = lang === "th" ? "en" : "th"; store.set("lang", lang); toast(); say("checksay"); render(); };
+$("lang").onclick = () => { lang = lang === "th" ? "en" : "th"; store.set("lang", lang); toast(); say("checksay"); render(); ownInfo().then(render); };
 function openCheck() { say("checksay"); $("dlg").showModal(); }
 $("opencheck").onclick = openCheck;
 $("close").onclick = () => $("dlg").close();
@@ -343,6 +416,7 @@ $("theme").onclick = () => { const n = document.documentElement.dataset.theme ==
 theme(store.get("theme") === "light" ? "light" : "dark");
 
 memory = store.get("installed");
+if (memory && !memory.folders) memory = {at: memory.at, folders: [{id: "dir", name: "FL Studio", fl: true, names: memory.names, newest: memory.newest}]};   // ข้อมูลที่จำไว้จากเว็บรุ่นก่อน
 document.querySelector(".wave").innerHTML = Array.from({length: 9}, (_, k) => {
   let d = ""; for (let x = 0; x <= 1200; x += 20) d += (x ? "L" : "M") + x + " " + (38 + Math.sin(x / 170 + k * .35) * (8 + k * 3)).toFixed(1);
   return `<path d="${d}"/>`;

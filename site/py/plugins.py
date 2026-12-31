@@ -1,4 +1,5 @@
 """สร้างโดย sync_engine.py จากโปรแกรม Windows ห้ามแก้ไฟล์นี้ตรงๆ"""
+import re
 import struct
 import fstcore as fc
 
@@ -105,6 +106,25 @@ def status(p,files,complete):
  # มีปลั๊กอินชื่อเดียวกันแต่คนละแบบ เช่น preset ใช้ VST2 (.dll) แต่ในเครื่องมี VST3
  if stem(fn) in {stem(f) for f in files}:return 'Other'
  return 'Missing' if complete else 'Unknown'
+
+def custom_target(version, build, label=''):
+    """เลขเวอร์ชั่นและ build ที่ผู้ใช้พิมพ์เอง -> FLVersion (None = ไม่ใช่เลขเวอร์ชั่น)"""
+    # เลขไทยใช้ได้ แต่ต้องเป็นรูปแบบเวอร์ชั่นจริงและเป็นรุ่นที่ FL มี (เผื่อรุ่นใหม่ในอนาคตไว้ 3 รุ่น)
+    ver, b = (''.join(str(int(c)) if c.isdecimal() else c for c in str(x).strip()) for x in (version, build))
+    known = [v.tuple[0] for v in fc.FL_VERSIONS]
+    if (not re.fullmatch(r'\d{1,2}(\.\d{1,5}){1,3}', ver) or not min(known) <= int(ver.split('.')[0]) <= max(known) + 3
+            or (b and not re.fullmatch(r'\d{1,6}', b))): return None
+    parts = ver.split('.')
+    if len(parts) == 4: b = parts.pop()     # วางเลขเต็มมา ตัวที่ 4 คือ build
+    # พิมพ์สั้นๆ เช่น 25.1: เติมเลขที่ขาดจากรุ่นที่รู้จัก ไม่งั้น build ของ FL ต้นทางจะค้างอยู่ในไฟล์
+    near = next((v for v in fc.FL_VERSIONS if (v.version + '.').startswith('.'.join(parts) + '.')), None)
+    if near and not b: return fc.FLVersion(label + ver, near.version, near.build)
+    if len(parts) < 3: parts = (near.version.split('.') if near else parts + ['0', '0'])[:3]
+    if not b:
+        older = [v for v in fc.FL_VERSIONS if v.tuple < fc.parse_version('.'.join(parts)) and v.build]
+        if older: b = str(max(older, key=lambda v: v.tuple).build)
+    full = '.'.join(parts + ([str(int(b))] if b else []))
+    return fc.FLVersion(label + ver, full, int(b) if b and fc.parse_version(full)[:2] >= fc.BUILD_EVENT_SINCE else None)
 
 def explain(exc,translate):
  """เปลี่ยน error ของระบบเป็นคำที่คนใช้ทั่วไปอ่านแล้วรู้ว่าต้องทำอะไร"""

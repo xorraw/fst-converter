@@ -31,6 +31,6 @@ Then open http://localhost:8123. On Windows you can double-click `open-web.bat`.
 
 Code: GNU General Public License v3.0, see `LICENSE`.
 
-Third-party parts keep their own licenses: IBM Plex Sans Thai and Prompt fonts (SIL OFL 1.1, `site/font/`), Lucide icons (ISC, `site/icons-LICENSE.txt`), Pyodide (MPL-2.0, loaded from a CDN).
+Third-party parts keep their own licenses: IBM Plex Sans Thai and Prompt fonts (SIL OFL 1.1, `site/font/`), Lucide icons (ISC, `site/icons-LICENSE.txt`), Discord logo from Simple Icons (CC0), Pyodide (MPL-2.0, loaded from a CDN).
 
 FL Studio is a trademark of Image-Line. This project is not affiliated with or endorsed by Image-Line.
