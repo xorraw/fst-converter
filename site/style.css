@@ -231,3 +231,5 @@ dialog{max-height:calc(100% - 40px);overflow:auto;scrollbar-width:thin}
 #vclose{margin-left:auto;padding:0 26px}
 @media (max-width:760px){#own{grid-template-columns:1fr 1fr}#own p{grid-column:1/-1}#contact{width:36px;padding:0;justify-content:center}#contact span{display:none}header{height:auto;row-gap:10px}.tools{flex-wrap:nowrap}.brand{grid-column:1/-1;grid-row:2;justify-self:center}#theme span{display:none}#theme{padding:0 6px}}
 @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+/* ตัวไทยอยู่ต่ำกว่ากลางบรรทัด 1px ขยับไอคอนให้ตรงกัน */
+html[lang=th] #dest .ic{transform:translateY(1px)}
