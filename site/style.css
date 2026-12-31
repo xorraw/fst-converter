@@ -222,6 +222,10 @@ dialog{max-height:calc(100% - 40px);overflow:auto;scrollbar-width:thin}
 .spots>div{display:flex;align-items:center;gap:14px;padding:12px 18px;background:var(--field);border:1px solid var(--line);border-radius:18px}
 .spots .ic{width:30px;height:30px;stroke-width:1.4;color:var(--accent)}.spots b{display:block;font-weight:600;font-size:15px;line-height:1.4}.spots small{color:var(--muted);font-size:13px}
 .spots .hit{border:2px solid var(--accent2);background:var(--dim)}
+#steps{list-style:none;counter-reset:s;margin:14px 0;padding:0;display:grid;gap:8px}#steps[hidden],.spots[hidden]{display:none}
+#steps li{counter-increment:s;display:flex;align-items:center;gap:14px;padding:12px 16px;background:var(--field);border:1px solid var(--line);border-radius:18px;font-size:16px}
+#steps li::before{content:counter(s);flex:none;width:30px;height:30px;border-radius:50%;display:grid;place-items:center;background:var(--dim);color:var(--accent);font-weight:600}
+kbd{font:inherit;font-weight:600;padding:3px 10px;border-radius:9px;border:1px solid var(--accent2);background:var(--dim);white-space:nowrap}
 #checkhelp .note{white-space:pre-line}
 .split{display:flex;justify-content:center;align-items:flex-start;gap:8px;background:var(--field);border:1px solid var(--line);border-radius:18px;padding:16px;margin-bottom:16px}
 .split span{display:grid;justify-items:center;gap:2px}.split b,.split i{font:600 26px/1.2 "Prompt",sans-serif}.split span:first-child b{color:var(--accent)}.split span:last-child b{color:var(--ok)}.split i{color:var(--muted)}.split small{color:var(--muted);font-size:13px}

@@ -78,8 +78,11 @@ function render() {
   for (const id of ["remove", "clear", "undo", "pick", "pickdir"]) $(id).disabled = !!busy;
   $("again").disabled = !last;
   const some = !!memory;
+  // วินโดวส์: คัดลอกที่อยู่ให้แล้ววางในหน้าต่างเลือกโฟลเดอร์ ไม่ต้องหาเอง เครื่องอื่นเลือกจากรูปโฟลเดอร์
+  $("steps").hidden = !WIN; $("checkdo").hidden = $("spots").hidden = WIN; $("nofolderhelp").textContent = (WIN ? T.winhelp : "") + T.nofolderhelp;
+  $("steps").replaceChildren(...T.steps.map(parts => { const li = el("li"), p = el("span"); p.append(...parts.map((x, n) => n % 2 ? el("kbd", "", x) : x)); li.append(p); return li; }));
   $("checkhelp").hidden = some; $("check").disabled = !ready || !!busy;
-  label("check", busy === T.checking ? busy : some && window.showDirectoryPicker ? T.recheck : T.checkbtn);
+  label("check", busy === T.checking ? busy : some && window.showDirectoryPicker ? T.recheck : WIN ? T.checkstart : T.checkbtn);
   $("check").hidden = some && !window.showDirectoryPicker; $("otherdir").hidden = $("addnote").hidden = $("folders").hidden = !some; $("otherdir").disabled = $("check").disabled;
   $("folders").replaceChildren(...(memory ? memory.folders : []).map(f => {
     const li = el("li"), words = el("span"), b = el("button"); b.type = "button"; b.append(icon("x")); b.title = b.ariaLabel = T.takeout; b.disabled = !!busy; b.onclick = () => takeOut(f);
@@ -362,6 +365,7 @@ function kept(mode, key, value) {
     };
   });
 }
+const WIN = /Win/.test(navigator.platform), FLPATH = "shell:Personal\\Image-Line";   // shell:Personal = โฟลเดอร์เอกสารตัวจริง ไม่ว่าชื่อไทย อังกฤษ หรืออยู่ใน OneDrive
 async function pickRoot() {   // null = ผู้ใช้กดยกเลิก
   try { return await showDirectoryPicker({id: "fldata", startIn: "documents", mode: "read"}); }
   catch (e) { if (e.name !== "AbortError") { console.warn(e); $("nfo").click(); } return null; }
@@ -392,7 +396,7 @@ async function rescan(ask) {
   if (ask) { if (stale) say("checksay", T.stale); else if (!outdated()) { $("dlg").close(); toast(T.checkdone); } } else if (fresh) render();
 }
 $("check").onclick = async () => {
-  if (!memory) return chooseDir();
+  if (!memory) { if (WIN) navigator.clipboard.writeText(FLPATH).catch(console.warn); return chooseDir(); }
   for (const f of memory.folders) if (!await kept("get", f.id)) return chooseDir(f);   // จำรายชื่อไว้ แต่เบราว์เซอร์ไม่ได้จำโฟลเดอร์
   return checking(() => rescan(true));
 };

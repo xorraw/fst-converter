@@ -99,8 +99,9 @@
   <p id="checked" class="good" hidden></p>
   <p id="oldlist" class="old" role="status" hidden></p>
   <div id="checkhelp">
-    <p class="lead" data-t="checkdo"></p>
-    <div class="spots">
+    <ol id="steps"></ol>
+    <p id="checkdo" class="lead" data-t="checkdo"></p>
+    <div id="spots" class="spots">
       <div class="hit"><svg class="ic" aria-hidden="true"><use href="#i-folder"/></svg><span><b>Image-Line</b><small data-t="spot1"></small></span></div>
       <div><svg class="ic" aria-hidden="true"><use href="#i-folder"/></svg><span><b>FL Studio Data</b><small data-t="spot2"></small></span></div>
     </div>
@@ -109,7 +110,7 @@
   <p id="checksay" class="bad" role="status" hidden></p>
   <ul id="folders" hidden></ul>
   <p id="addnote" class="note" data-t="addnote" hidden></p>
-  <details id="nofolder"><summary data-t="nofolder"></summary><p data-t="nofolderhelp"></p></details>
+  <details id="nofolder"><summary data-t="nofolder"></summary><p id="nofolderhelp"></p></details>
   <div class="line"><button id="check" type="button" class="main"><svg class="ic" aria-hidden="true"><use href="#i-folder"/></svg><span></span></button><button id="otherdir" type="button" data-t="otherdir" hidden></button><button id="close" type="button" data-t="close"></button></div>
 </dialog>
 
