@@ -80,10 +80,15 @@ function render() {
   const some = !!memory;
   // วินโดวส์: คัดลอกที่อยู่ให้แล้ววางในหน้าต่างเลือกโฟลเดอร์ ไม่ต้องหาเอง เครื่องอื่นเลือกจากรูปโฟลเดอร์
   $("steps").hidden = !WIN; $("checkdo").hidden = $("spots").hidden = WIN; $("nofolderhelp").textContent = (WIN ? T.winhelp : "") + T.nofolderhelp;
+  $("places").hidden = !WIN;
+  $("places").replaceChildren(...SPOTS.map((_, n) => {
+    const b = el("button", n === spot ? "hit" : ""), words = el("span"); b.type = "button"; b.disabled = !!busy; b.ariaPressed = String(n === spot); b.onclick = () => { spot = n; say("checksay"); render(); };
+    words.append(el("b", "", "Image-Line"), el("small", "", T.places[n] + (gone.has(n) ? " • " + T.notthere : ""))); b.append(icon("folder"), words); return b;
+  }));
   $("steps").replaceChildren(...T.steps.map(parts => { const li = el("li"), p = el("span"); p.append(...parts.map((x, n) => n % 2 ? el("kbd", "", x) : x)); li.append(p); return li; }));
   $("checkhelp").hidden = some; $("check").disabled = !ready || !!busy;
   label("check", busy === T.checking ? busy : some && window.showDirectoryPicker ? T.recheck : WIN ? T.checkstart : T.checkbtn);
-  $("check").hidden = some && !window.showDirectoryPicker; $("otherdir").hidden = $("addnote").hidden = $("folders").hidden = !some; $("otherdir").disabled = $("check").disabled;
+  $("check").hidden = some && !window.showDirectoryPicker; $("otherdir").hidden = !some && !WIN; $("otherdir").textContent = some ? T.otherdir : T.pickown; $("addnote").hidden = $("folders").hidden = !some; $("otherdir").disabled = $("check").disabled;
   $("folders").replaceChildren(...(memory ? memory.folders : []).map(f => {
     const li = el("li"), words = el("span"), b = el("button"); b.type = "button"; b.append(icon("x")); b.title = b.ariaLabel = T.takeout; b.disabled = !!busy; b.onclick = () => takeOut(f);
     words.append(el("b", "", f.name), el("small", "", f.fl ? T.fromfl(f.names.length) : T.fromdir(f.names.length))); li.append(icon("folder"), words, b); return li;
@@ -341,7 +346,7 @@ async function readRoot(root) {   // {fl, names, newest} หรือ null ถ�
   const found = [...await pluginNames(root)].sort(); return found.length ? {fl: false, names: found} : null;
 }
 async function keep(id, name, found) {
-  if (!found) return say("checksay", T.nonfo);
+  if (!found) return missed();
   memory = memory || {folders: []}; const f = {id, name, ...found}, at = memory.folders.findIndex(x => x.id === id);
   at < 0 ? memory.folders.push(f) : memory.folders[at] = f; memory.at = Date.now(); await remember();
   if (outdated() || memory.folders.length > 1) return;   // เปิดหน้าต่างค้างไว้ให้เห็นคำเตือน / รายการโฟลเดอร์
@@ -365,14 +370,22 @@ function kept(mode, key, value) {
     };
   });
 }
-const WIN = /Win/.test(navigator.platform), FLPATH = "shell:Personal\\Image-Line";   // shell:Personal = โฟลเดอร์เอกสารตัวจริง ไม่ว่าชื่อไทย อังกฤษ หรืออยู่ใน OneDrive
+const WIN = /Win/.test(navigator.platform);
+// สองที่ที่คนส่วนใหญ่เก็บ เว็บเลือกได้ทีละที่ ไม่เจอที่แรกจึงสลับไปอีกที่ให้เอง (shell:Personal = โฟลเดอร์ Documents ที่วินโดวส์ตั้งไว้)
+const SPOTS = ["shell:Personal\\Image-Line", "%OneDrive%\\เอกสาร\\Image-Line"];
+let spot = 0, trying = false, gone = new Set();
+function missed() {
+  if (!trying || memory) return say("checksay", T.nonfo);
+  gone.add(spot); const next = SPOTS.findIndex((_, n) => !gone.has(n));
+  spot = Math.max(next, 0); say("checksay", next < 0 ? T.allspots : T.nextspot(T.places[next])); render();
+}
 async function pickRoot() {   // null = ผู้ใช้กดยกเลิก
   try { return await showDirectoryPicker({id: "fldata", startIn: "documents", mode: "read"}); }
-  catch (e) { if (e.name !== "AbortError") { console.warn(e); $("nfo").click(); } return null; }
+  catch (e) { if (e.name !== "AbortError") { console.warn(e); $("nfo").click(); return; } return null; }
 }
 async function chooseDir(old) {   // old = โฟลเดอร์เดิมในรายการที่เลือกใหม่แทน
   if (!window.showDirectoryPicker) return $("nfo").click();
-  const root = await pickRoot(); if (!root) return;
+  const root = await pickRoot(); if (!root) { if (root === null && trying && !memory) missed(); return; }
   await checking(async () => {
     let id = old ? old.id : "d" + Date.now();   // เลือกโฟลเดอร์เดิมซ้ำ = อ่านใหม่ ไม่เพิ่มแถว
     if (!old) for (const f of memory ? memory.folders : []) { const h = await kept("get", f.id); if (h && await h.isSameEntry(root)) id = f.id; }
@@ -396,11 +409,12 @@ async function rescan(ask) {
   if (ask) { if (stale) say("checksay", T.stale); else if (!outdated()) { $("dlg").close(); toast(T.checkdone); } } else if (fresh) render();
 }
 $("check").onclick = async () => {
-  if (!memory) { if (WIN) navigator.clipboard.writeText(FLPATH).catch(console.warn); return chooseDir(); }
+  trying = WIN && !memory; if (trying) navigator.clipboard.writeText(SPOTS[spot]).catch(console.warn);
+  if (!memory) return chooseDir();
   for (const f of memory.folders) if (!await kept("get", f.id)) return chooseDir(f);   // จำรายชื่อไว้ แต่เบราว์เซอร์ไม่ได้จำโฟลเดอร์
   return checking(() => rescan(true));
 };
-$("otherdir").onclick = () => chooseDir();
+$("otherdir").onclick = () => { trying = false; return chooseDir(); };
 $("nfo").onchange = e => {   // เบราว์เซอร์ที่เปิดโฟลเดอร์แบบจำไว้ไม่ได้ (Firefox, Safari)
   const all = [...e.target.files]; e.target.value = ""; if (!all.length) return;
   const root = all[0].webkitRelativePath.split("/")[0], nfo = all.filter(f => /(^|\/)installed\/.*\.nfo$/i.test(f.webkitRelativePath));
@@ -411,7 +425,7 @@ $("nfo").onchange = e => {   // เบราว์เซอร์ที่เป
   });
 };
 $("lang").onclick = () => { lang = lang === "th" ? "en" : "th"; store.set("lang", lang); toast(); say("checksay"); render(); ownInfo().then(render); };
-function openCheck() { say("checksay"); $("dlg").showModal(); }
+function openCheck() { spot = 0; gone.clear(); render(); say("checksay"); $("dlg").showModal(); }
 $("opencheck").onclick = openCheck;
 $("close").onclick = () => $("dlg").close();
 $("dlg").onclick = e => { if (e.target === $("dlg")) $("dlg").close(); };

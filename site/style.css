@@ -237,3 +237,7 @@ kbd{font:inherit;font-weight:600;padding:3px 10px;border-radius:9px;border:1px s
 @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
 /* ตัวไทยอยู่ต่ำกว่ากลางบรรทัด 1px ขยับไอคอนให้ตรงกัน */
 html[lang=th] #dest .ic{transform:translateY(1px)}
+#checksay{white-space:pre-line}
+#places{grid-template-columns:1fr 1fr}#places button{display:flex;align-items:center;justify-content:flex-start;gap:12px;height:auto;padding:12px 16px;text-align:left;white-space:normal;background:var(--field);border:2px solid var(--line);border-radius:18px}
+#places button.hit{border-color:var(--accent2);background:var(--dim)}#places small{font-weight:400}
+@media(max-width:480px){#places{grid-template-columns:1fr}}
