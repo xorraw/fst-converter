@@ -214,20 +214,21 @@ let copying = false;
 $("tabslots").onclick = () => { summary = false; select(); };
 $("tabsum").onclick = () => { summary = true; select(); };
 $("hide").onchange = select;
-// ข้อความที่คัดลอก / ไฟล์ .txt (รูปแบบเดียวกับโปรแกรม): รายไฟล์ก่อน แล้วปิดท้ายด้วยสรุปแยกตามค่าย
+// ข้อความที่คัดลอก / ไฟล์ .txt (รูปแบบเดียวกับโปรแกรม): รายไฟล์ก่อน ขีดคั่น แล้วปิดท้ายด้วยสรุปแยกตามค่าย (ชื่อไม่ซ้ำ พร้อมสถานะ)
 function listing() {
-  const sel = picked().filter(i => i.ok), out = [], hide = summary && $("hide").checked, g = new Map(); let n = 0;
+  const sel = picked().filter(i => i.ok), out = [], hide = summary && $("hide").checked, g = new Map(), mark = s => T.state[s] ? ` (${T.state[s]})` : "";
   for (const i of sel) {
     out.push(i.name, "FL Studio " + (i.version || "—"), i.project ? T.tabplugins : T.slots);
     for (const p of [...i.plugins].sort((a, b) => a.slot - b.slot)) {
       if (hide && p.state === "Stock") continue;
-      out.push(`${p.slot}. ${p.name}${T.state[p.state] ? ` (${T.state[p.state]})` : ""}`); n++;
-      const names = g.get(p.vendor) || new Map(); g.set(p.vendor, names.set(p.name, (names.get(p.name) || 0) + 1));
+      out.push(`${p.slot}. ${p.name}${mark(p.state)}`);
     }
     out.push("");
   }
-  out.push(T.sum, T.totals(n, [...g.values()].reduce((a, x) => a + x.size, 0), g.size)); if (hide) out.push(T.hidden);
-  for (const [vendor, names] of g) out.push("", `${vendor} (${[...names.values()].reduce((a, c) => a + c, 0)})`, ...[...names].map(([x, c]) => "  " + x + (c > 1 ? ` ×${c}` : "")));
+  const used = tally(sel, sel.flatMap(i => i.plugins).filter(p => !(hide && p.state === "Stock")));
+  for (const p of used) g.set(p.vendor, [...(g.get(p.vendor) || []), "  " + p.name + mark(p.state)]);
+  out.push("-".repeat(37), "", T.sum, T.totals(used.length, g.size)); if (hide) out.push(T.hidden);
+  for (const [vendor, names] of g) out.push("", vendor, ...names);
   return out;
 }
 $("savelist").onclick = () => {
