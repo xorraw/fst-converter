@@ -7,6 +7,8 @@ const store = {   // บางโหมดของเบราว์เซอ�
 let lang = store.get("lang") === "en" ? "en" : "th";   // เริ่มเป็นภาษาไทยเสมอ จนกว่าผู้ใช้จะกดเปลี่ยนเอง
 let T = TEXT[lang], items = [], nextId = 1, ready = false, busy = "", last = null, memory = null;
 let chosen = new Set(), anchor = 0, summary = false, sort = null, undoable = null;
+let multi = false;   // โหมดติ๊กเลือกหลายไฟล์
+const opened = new Set();   // ปลั๊กอินที่กางดูชื่อไฟล์อยู่ในสรุป
 let queue = Promise.resolve();
 
 // ---------- คุยกับตัวแปลง
@@ -70,11 +72,10 @@ function render() {
   $("target").options[0].textContent = T.choose; $("target").options[0].hidden = true; if ($("target").options[1]) $("target").options[1].textContent = T.custom;
   $("own").hidden = $("target").value !== "custom"; $("cbuild").placeholder = T.autobuild; $("cinfo").textContent = own ? own.text : T.badver; $("cinfo").className = own ? "" : "warn";
   $("vsteps").replaceChildren(...T.vsteps.map(([head, body]) => { const li = el("li"); li.append(el("b", "", head), el("span", "", body)); return li; }));
-  const view = shown(), good = view.filter(i => i.ok), bad = items.filter(i => i.ok === false).length, target = $("target");
-  $("count").textContent = T.count(items.length, bad);
+  const view = shown();
+  if (items.length < 2) multi = false;
+  $("multi").hidden = items.length < 2; label("multi", multi ? T.multidone : T.multi); $("multi").ariaPressed = String(multi);
   $("empty").hidden = !!view.length; $("emptytext").textContent = items.length ? T.nomatch : T.drop; $("emptynote").hidden = !!items.length;
-  $("go").disabled = !ready || broken || !!busy || !good.length || !aim();
-  label("go", broken ? T.stopped : !ready ? T.loading : busy || (!good.length ? T.needfile : !aim() ? target.value ? T.needown : T.needver : view.length < items.length ? T.gofound(good.length, items.length) : T.go(good.length)));
   for (const id of ["remove", "clear", "undo", "pick", "pickdir"]) $(id).disabled = !!busy;
   $("again").disabled = !last;
   const some = !!memory;
@@ -98,13 +99,14 @@ function render() {
   say("oldlist", outdated() && T.oldlist(day(newest())));
   $("heads").replaceChildren(...COLS.map((c, n) => {
     const th = el("th", "c-" + c), b = el("button", "", T.heads[n] + (sort && sort.col === c ? sort.dir > 0 ? " ▲" : " ▼" : "")); b.type = "button";
+    if (c === "file" && multi) { const w = el("label", "allwrap"), x = el("input"); x.type = "checkbox"; x.id = "all"; x.onchange = () => tickAll(x.checked); w.append(x, el("span", "", T.all)); th.append(w); }
     b.onclick = () => { sort = {col: c, dir: sort && sort.col === c ? -sort.dir : 1}; render(); }; th.append(b); return th;
   }));
   $("list").replaceChildren(...view.map((i, n) => {
     const tr = el("tr", i.ok === false || i.result && !i.result.ok ? "err" : i.result ? i.result.lost ? "warn" : "done" : i.mismatch ? "warn" : "");
     for (const c of COLS) {
       const td = el("td", "c-" + c);
-      if (c === "file") { const f = el("span", "fname"); f.append(icon(i.project ? "project" : "preset"), el("span", "", i.name)); td.append(f); }
+      if (c === "file") { const f = el("span", "fname"); if (multi) { const x = el("input", "tick"); x.type = "checkbox"; x.tabIndex = -1; x.ariaLabel = i.name; f.append(x); } f.append(icon(i.project ? "project" : "preset"), el("span", "", i.name)); td.append(f); }
       else td.textContent = cell(i, c);
       const lack = c === "count" && i.ok ? i.plugins.filter(p => p.state === "Missing").length : 0;
       if (lack) td.append(el("span", "lack", T.lack(lack)));
@@ -114,7 +116,7 @@ function render() {
     tr.onclick = e => choose(view, n, e);
     tr.onkeydown = e => {
       const to = {ArrowDown: n + 1, ArrowUp: n - 1}[e.key];
-      if (to !== undefined && view[to]) { e.preventDefault(); $("list").children[to].focus(); choose(view, to, e); }
+      if (to !== undefined && view[to]) { e.preventDefault(); $("list").children[to].focus(); if (!multi) choose(view, to, e); }
       else if (e.key === " " || e.key === "Enter") { e.preventDefault(); choose(view, n, e); }
     };
     return tr;
@@ -122,42 +124,90 @@ function render() {
   select();
 }
 function choose(view, n, e) {
+  if (multi) {   // ติ๊ก / เอาติ๊กออก กด Shift ค้างเพื่อติ๊กเป็นช่วง
+    const id = view[n].id;
+    if (e.shiftKey) for (const i of view.slice(Math.min(anchor, n), Math.max(anchor, n) + 1)) chosen.add(i.id);
+    else chosen.has(id) ? chosen.delete(id) : chosen.add(id);
+    anchor = n; summary = chosen.size > 1; return select();
+  }
   if (e.shiftKey) { const [a, b] = [Math.min(anchor, n), Math.max(anchor, n)]; chosen = new Set(view.slice(a, b + 1).map(i => i.id)); }
   else if (e.ctrlKey || e.metaKey) { chosen.has(view[n].id) ? chosen.delete(view[n].id) : chosen.add(view[n].id); anchor = n; }
   else { chosen = new Set([view[n].id]); anchor = n; }
-  summary = chosen.size > 1; select();
+  summary = chosen.size > 1;
+  if (summary) { multi = true; render(); $("list").children[n].focus(); } else select();   // Ctrl / Shift + คลิก ก็เข้าโหมดติ๊กให้เลย
 }
-const picked = () => shown().filter(i => chosen.has(i.id));
+function tickAll(on) { for (const i of shown()) on ? chosen.add(i.id) : chosen.delete(i.id); summary = chosen.size > 1; select(); }
+$("multi").onclick = () => {
+  multi = !multi; const keep = items.find(i => chosen.has(i.id));
+  chosen = new Set(!multi && keep ? [keep.id] : []); summary = false; render();
+};
+// โหมดติ๊ก นับไฟล์ที่ติ๊กไว้ทั้งหมด แม้ช่องค้นหาจะซ่อนอยู่
+const picked = () => (multi ? items : shown()).filter(i => chosen.has(i.id));
+const todo = () => (multi && picked().length ? picked() : shown()).filter(i => i.ok);   // ไม่ได้ติ๊กอะไร = แปลงทั้งหมด
+function paintGo() {
+  const n = todo().length, ticked = multi ? picked().length : 0, all = items.length;
+  $("go").disabled = !ready || broken || !!busy || !n || !aim();
+  label("go", broken ? T.stopped : !ready ? T.loading : busy || (!n ? ticked ? T.badpicked : T.needfile : !aim() ? $("target").value ? T.needown : T.needver : ticked ? T.gopicked(n) : shown().length < all ? T.gofound(n, all) : T.go(n)));
+  $("count").textContent = multi ? T.ticked(ticked, all) : T.count(all, items.filter(i => i.ok === false).length);
+}
 function outName(i) { const v = aim().split("."), dot = i.name.lastIndexOf("."); return `${i.name.slice(0, dot)} [FL ${v[0]}.${v[1]}]${i.name.slice(dot)}`; }
 
 // ---------- แผงปลั๊กอินด้านขวา
 function select() {
-  for (const tr of $("list").children) tr.ariaSelected = String(chosen.has(+tr.dataset.id));
+  for (const tr of $("list").children) { const on = chosen.has(+tr.dataset.id), x = tr.querySelector(".tick"); tr.ariaSelected = String(on); if (x) x.checked = on; }
+  if ($("all")) { const view = shown(), n = view.filter(i => chosen.has(i.id)).length; $("all").checked = !!n && n === view.length; $("all").indeterminate = n > 0 && n < view.length; }
+  paintGo();
   const sel = picked(), one = sel.length === 1 ? sel[0] : null, first = one || sel[0] || shown().find(i => i.ok);
   $("dest").lastElementChild.textContent = first && first.ok && aim() ? T.dest(outName(first)) : T.destnone;
   const all = sel.filter(i => i.ok).flatMap(i => i.plugins), list = summary && $("hide").checked ? all.filter(p => p.state !== "Stock") : all;
-  $("ptitle").textContent = one ? one.name.replace(/\.[^.]+$/, "") : sel.length ? T.many(sel.length) : T.selectone; $("ptitle").title = one ? one.name : "";
-  $("psub").textContent = one && one.ok === false ? one.error : T.plugins(list.length);
+  $("ptitle").textContent = one ? one.name.replace(/\.[^.]+$/, "") : sel.length ? T.sumof(sel.length) : multi ? T.tickone : T.selectone; $("ptitle").title = one ? one.name : "";
+  const used = summary ? tally(sel, list) : [], lost = used.filter(x => x.state === "Missing").length, cant = sel.filter(i => i.ok === false).length;
+  $("psub").textContent = one && one.ok === false ? one.error : !summary ? T.plugins(list.length) : [T.plugins(used.length), lost && T.lack(lost), cant && !one && T.cantread(cant)].filter(Boolean).join(" • ");
   $("tabslots").textContent = one && one.project ? T.tabplugins : T.slots; $("tabslots").disabled = sel.length > 1;
   $("tabslots").ariaPressed = String(!summary); $("tabsum").ariaPressed = String(summary); $("hidewrap").hidden = !summary;
   const li = (cls, num, name, state) => { const e = el("li", cls + (state === "Missing" ? " Missing" : "")); if (num) e.append(el("b", "", num)); const s = el("span", "", name); s.title = name; e.append(s); if (state) e.append(dot(state)); return e; };
   const rows = [];
-  if (summary) for (const [vendor, names] of groups(list)) { rows.push(li("sum head", "", `${vendor}  (${[...names.values()].reduce((a, p) => a + p.n, 0)})`)); for (const [name, p] of names) rows.push(li("sum", "", name + (p.n > 1 ? `  ×${p.n}` : ""), p.state)); }
+  if (summary) for (const [head, group] of sections(used)) {
+    rows.push(li("sum head", "", `${head}  (${group.length})`));
+    for (const p of group) {
+      if (one) { rows.push(li("sum", "", p.name + (p.n > 1 ? `  ×${p.n}` : ""), p.state)); continue; }
+      const key = p.vendor + "|" + p.name, e = li("sum fold", "", "", p.state), b = el("button"), isOpen = opened.has(key); b.type = "button"; b.ariaExpanded = String(isOpen); b.title = p.name;
+      b.append(el("span", "nm", p.name), el("small", "", T.infiles(p.files.size)), el("i", "chev")); e.querySelector("span:not(.dot)").replaceWith(b);
+      const inside = [...p.files].map(([i, n]) => { const f = li("infile", "", i.name + (n > 1 ? `  ×${n}` : "")); f.hidden = !isOpen; return f; });
+      b.onclick = () => { const now = !opened.has(key); now ? opened.add(key) : opened.delete(key); b.ariaExpanded = String(now); for (const f of inside) f.hidden = !now; };
+      rows.push(e, ...inside);
+    }
+  }
   else {
     const by = new Map(one && one.ok ? one.plugins.map(p => [p.slot, p]) : []);
     for (let k = 1; k <= Math.max(10, ...by.keys()); k++) { const p = by.get(k); rows.push(p ? li("", k, p.name, p.state) : li("none", k, "—")); }
   }
   $("plugins").replaceChildren(...rows);
-  const n = {}; for (const p of list) if (p.state) n[p.state] = (n[p.state] || 0) + 1;
+  const n = {}; for (const p of summary ? used : list) if (p.state) n[p.state] = (n[p.state] || 0) + 1;
   const marks = Object.keys(T.state).filter(k => n[k]).map(k => { const s = el("span"); s.append(dot(k), `${n[k]} ${T.state[k]}`); return s; });
   if (!memory && all.length) { const b = el("button", "", T.legendnone); b.type = "button"; b.onclick = openCheck; marks.push(b); }
   if (memory && n.Missing) { const b = el("button", "", T.wrongred); b.type = "button"; b.onclick = openCheck; marks.push(b); }
   $("legend").replaceChildren(...marks);
   $("copylist").disabled = $("savelist").disabled = !all.length; $("savelist").title = $("savelist").ariaLabel = T.savelist; if (!copying) label("copylist", T.copylist);
 }
-function groups(list) {
-  const g = new Map();
-  for (const p of list) { if (!g.has(p.vendor)) g.set(p.vendor, new Map()); const m = g.get(p.vendor), x = m.get(p.name) || {n: 0, state: p.state}; x.n++; m.set(p.name, x); }
+// ปลั๊กอินไม่ซ้ำ พร้อมจำนวนครั้งที่ใช้ และไฟล์ที่ใช้ (files: ไฟล์ -> ใช้กี่ครั้งในไฟล์นั้น)
+const RANK = ["Missing", "Other", "Unknown", "Found", "Stock"];
+function tally(sel, list) {
+  const use = new Set(list), out = new Map();
+  for (const i of sel) if (i.ok) for (const p of i.plugins) {
+    if (!use.has(p)) continue;
+    const key = p.vendor + "|" + p.name, x = out.get(key) || {name: p.name, vendor: p.vendor, state: p.state, n: 0, files: new Map()};
+    if (RANK.indexOf(p.state) >= 0 && RANK.indexOf(p.state) < RANK.indexOf(x.state)) x.state = p.state;
+    x.n++; x.files.set(i, (x.files.get(i) || 0) + 1); out.set(key, x);
+  }
+  return [...out.values()];
+}
+// เช็กเครื่องแล้ว: แบ่งตามสถานะ ตัวที่ไม่เจออยู่บนสุด / ยังไม่เช็ก: แบ่งตามค่าย
+function sections(used) {
+  const g = new Map(), add = (k, p) => g.has(k) ? g.get(k).push(p) : g.set(k, [p]);
+  if (memory) for (const s of RANK) for (const p of used) { if (p.state === s) add(T.state[s], p); }
+  else for (const p of used) add(p.vendor, p);
+  for (const l of g.values()) l.sort((a, b) => b.files.size - a.files.size || a.name.localeCompare(b.name));
   return g;
 }
 let copying = false;
@@ -169,10 +219,11 @@ function listing(withState) {
   const sel = picked().filter(i => i.ok), out = [];
   const keep = i => withState && summary && $("hide").checked ? i.plugins.filter(p => p.state !== "Stock") : i.plugins;
   const say = p => withState && T.state[p.state] ? ` - ${T.state[p.state]}` : "";
+  const all = sel.flatMap(keep), used = tally(sel, all), many = sel.length > 1, total = [many ? T.sumof(sel.length) : T.sum, T.plugins(used.length)];
+  for (const [head, group] of sections(used)) total.push("", head, ...group.map(p => "  " + p.name + (many ? ` - ${T.usedin(p.files.size)}` : p.n > 1 ? ` ×${p.n}` : "") + say(p)));
+  if (many) out.push(...total, "", "--------------------", "");   // หลายไฟล์: สรุปรวมขึ้นก่อน แล้วตามด้วยรายไฟล์
   for (const i of sel) out.push(i.name, "FL Studio " + (i.version || "—"), ...keep(i).map(p => `${p.slot}. ${p.name}${say(p)}`), "");
-  const all = sel.flatMap(keep); out.push(T.sum, T.plugins(all.length));
-  for (const [v, names] of groups(all)) out.push("", v, ...[...names].map(([name, p]) => "  " + name + (p.n > 1 ? ` ×${p.n}` : "") + say(p)));
-  return out;
+  return many ? out : [...out, ...total];
 }
 $("savelist").onclick = () => {
   const sel = picked().filter(i => i.ok); if (!sel.length) return;
@@ -187,17 +238,17 @@ $("copylist").onclick = async () => {
 // ---------- เอาออกจากตาราง / เลิกทำ
 function forgetOld() { if (undoable) for (const i of undoable.items) if (!items.includes(i)) call("remove", i.id); undoable = null; }
 function drop(gone) {
-  forgetOld(); undoable = {items, chosen}; const out = new Set(gone);
-  items = items.filter(i => !out.has(i)); chosen = new Set(); if (!items.length) { last = null; $("find").value = ""; }
+  forgetOld(); undoable = {items, chosen, multi}; const out = new Set(gone);
+  items = items.filter(i => !out.has(i)); chosen = new Set(); summary = false; if (!items.length) { last = null; $("find").value = ""; }
   render(); toast(T.removed(gone.length), {undo: true});
 }
 $("remove").onclick = () => { const sel = picked(); sel.length ? drop(sel) : toast(items.length ? T.selectfirst : T.isempty); };
 $("clear").onclick = () => items.length ? drop(items) : toast(T.isempty);
-$("undo").onclick = () => { if (!undoable || busy) return; const back = undoable, now = new Set(back.items); items = [...back.items, ...items.filter(i => !now.has(i))]; chosen = back.chosen; undoable = null; toast(); render(); refresh().then(select); };
+$("undo").onclick = () => { if (!undoable || busy) return; const back = undoable, now = new Set(back.items); items = [...back.items, ...items.filter(i => !now.has(i))]; chosen = back.chosen; multi = back.multi; summary = chosen.size > 1; undoable = null; toast(); render(); refresh().then(select); };
 addEventListener("keydown", e => {
   if (e.target.matches("input,select") || $("dlg").open || $("vdlg").open || busy) return;
   if (e.key === "Delete") $("remove").click();
-  else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "a" && items.length) { e.preventDefault(); chosen = new Set(shown().map(i => i.id)); summary = chosen.size > 1; select(); }
+  else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "a" && items.length) { e.preventDefault(); chosen = new Set(shown().map(i => i.id)); summary = chosen.size > 1; if (summary) multi = true; render(); }
   else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z" && undoable) { e.preventDefault(); $("undo").click(); }
 });
 $("find").oninput = render;
@@ -222,7 +273,7 @@ async function addNow(list, folder) {
   }
   busy = "";
   const other = folder ? 0 : list.length - good.length;
-  if (firstNew) { chosen = new Set([firstNew.id]); summary = false; }
+  if (firstNew && !multi) { chosen = new Set([firstNew.id]); summary = false; }
   if (other) toast(T.skipped(other)); else if (!good.length) toast(T.empty); else if (!added) toast(T.dup);
   render();
 }
@@ -254,10 +305,10 @@ function saveAs(name, data, type) {
 const download = () => saveAs(last.name, last.data, "application/octet-stream");
 $("go").onclick = async () => {
   if (busy) return;
-  const todo = shown().filter(i => i.ok); if (!todo.length) return;
+  const list = todo(); if (!list.length) return;
   busy = T.busy; last = null; toast(); render();
   try {
-    const out = await call("convert", JSON.stringify(todo.map(i => i.id)), $("target").value, lang, $("cver").value, $("cbuild").value);
+    const out = await call("convert", JSON.stringify(list.map(i => i.id)), $("target").value, lang, $("cver").value, $("cbuild").value);
     for (const r of out.results) items.find(i => i.id === r.id).result = r;
     const ok = out.results.filter(r => r.ok).length, bad = out.results.length - ok;
     if (ok) { last = {name: out.name, data: out.data}; download(); }

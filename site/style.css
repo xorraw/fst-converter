@@ -242,3 +242,19 @@ html[lang=th] #dest .ic{transform:translateY(1px)}
 #places button.hit{border-color:var(--accent2);background:var(--dim)}#places small{font-weight:400}
 @media(max-width:480px){#places{grid-template-columns:1fr}}
 #emptynote{white-space:pre-line}
+
+/* ---------- ติ๊กเลือกหลายไฟล์ + สรุปรวม */
+#multi[aria-pressed=true]{background:var(--dim);border-color:transparent;color:var(--accent);font-weight:600}
+:is(.tick,#all){appearance:none;flex:none;width:18px;height:18px;margin:0;border:1.5px solid var(--muted);border-radius:6px;display:grid;place-items:center;cursor:pointer}
+:is(.tick,#all):is(:checked,:indeterminate){background:var(--accent2);border-color:var(--accent2)}
+:is(.tick,#all):checked::after{content:"";width:9px;height:5px;border:solid #fff;border-width:0 0 2px 2px;transform:translateY(-1px) rotate(-45deg)}
+#all:indeterminate::after{content:"";width:8px;height:2px;border-radius:1px;background:#fff}
+th:has(.allwrap){display:flex;align-items:center}th:has(.allwrap) button{width:auto}
+.allwrap{display:flex;align-items:center;gap:10px;height:30px;padding:0 8px 0 10px;font-size:12.5px;font-weight:500;color:var(--text);white-space:nowrap;cursor:pointer}
+table:has(#all) tbody tr{cursor:pointer;user-select:none}
+#plugins li.fold{flex:0 0 38px;padding:0 12px 0 0;gap:8px;flex-direction:row}
+.fold button{flex:1;min-width:0;height:38px;border:0;background:none!important;padding:0 0 0 12px;gap:8px;justify-content:flex-start;border-radius:14px;text-align:left}
+.fold .nm{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis}.fold small{color:var(--muted);font-size:12.5px;font-weight:400}
+.chev{flex:none;width:7px;height:7px;border:solid var(--muted);border-width:0 1.5px 1.5px 0;transform:translateY(-2px) rotate(45deg);margin:0 4px}[aria-expanded=true]>.chev{transform:translateY(2px) rotate(225deg)}
+#plugins li.infile{flex:0 0 26px;min-height:0;background:none!important;padding:0 12px 0 26px;color:var(--muted);font-size:13px;font-weight:400}
+@media (max-width:760px){.top:has(#multi:not([hidden])){flex-wrap:wrap}.top:has(#multi:not([hidden])) .find{width:100%}}
