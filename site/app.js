@@ -214,24 +214,29 @@ let copying = false;
 $("tabslots").onclick = () => { summary = false; select(); };
 $("tabsum").onclick = () => { summary = true; select(); };
 $("hide").onchange = select;
-// withState: ใส่สถานะต่อท้ายชื่อ (มีในเครื่อง / ไม่เจอ) และซ่อนปลั๊กอินที่มากับ FL ตามที่ติ๊กไว้ใน Summary
-function listing(withState) {
-  const sel = picked().filter(i => i.ok), out = [];
-  const keep = i => withState && summary && $("hide").checked ? i.plugins.filter(p => p.state !== "Stock") : i.plugins;
-  const say = p => withState && T.state[p.state] ? ` - ${T.state[p.state]}` : "";
-  const all = sel.flatMap(keep), used = tally(sel, all), many = sel.length > 1, total = [many ? T.sumof(sel.length) : T.sum, T.plugins(used.length)];
-  for (const [head, group] of sections(used)) total.push("", head, ...group.map(p => "  " + p.name + (many ? ` - ${T.usedin(p.files.size)}` : p.n > 1 ? ` ×${p.n}` : "") + say(p)));
-  if (many) out.push(...total, "", "--------------------", "");   // หลายไฟล์: สรุปรวมขึ้นก่อน แล้วตามด้วยรายไฟล์
-  for (const i of sel) out.push(i.name, "FL Studio " + (i.version || "—"), ...keep(i).map(p => `${p.slot}. ${p.name}${say(p)}`), "");
-  return many ? out : [...out, ...total];
+// ข้อความที่คัดลอก / ไฟล์ .txt (รูปแบบเดียวกับโปรแกรม): รายไฟล์ก่อน แล้วปิดท้ายด้วยสรุปแยกตามค่าย
+function listing() {
+  const sel = picked().filter(i => i.ok), out = [], hide = summary && $("hide").checked, g = new Map(); let n = 0;
+  for (const i of sel) {
+    out.push(i.name, "FL Studio " + (i.version || "—"), i.project ? T.tabplugins : T.slots);
+    for (const p of [...i.plugins].sort((a, b) => a.slot - b.slot)) {
+      if (hide && p.state === "Stock") continue;
+      out.push(`${p.slot}. ${p.name}${T.state[p.state] ? ` (${T.state[p.state]})` : ""}`); n++;
+      const names = g.get(p.vendor) || new Map(); g.set(p.vendor, names.set(p.name, (names.get(p.name) || 0) + 1));
+    }
+    out.push("");
+  }
+  out.push(T.sum, T.totals(n, [...g.values()].reduce((a, x) => a + x.size, 0), g.size)); if (hide) out.push(T.hidden);
+  for (const [vendor, names] of g) out.push("", `${vendor} (${[...names.values()].reduce((a, c) => a + c, 0)})`, ...[...names].map(([x, c]) => "  " + x + (c > 1 ? ` ×${c}` : "")));
+  return out;
 }
 $("savelist").onclick = () => {
   const sel = picked().filter(i => i.ok); if (!sel.length) return;
   const name = sel.length === 1 ? sel[0].name.replace(/\.[^.]+$/, "") : `${sel.length} files`;
-  saveAs(`${name} - plugins.txt`, "\ufeff" + listing(true).join("\r\n") + "\r\n", "text/plain;charset=utf-8");
+  saveAs(`${name} - plugins.txt`, "\ufeff" + listing().join("\r\n") + "\r\n", "text/plain;charset=utf-8");
 };
 $("copylist").onclick = async () => {
-  const out = listing(false);
+  const out = listing();
   try { await navigator.clipboard.writeText(out.join("\n")); copying = true; label("copylist", T.copiedlist); setTimeout(() => { copying = false; select(); }, 1400); } catch (e) { console.error(e); }
 };
 
