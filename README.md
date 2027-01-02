@@ -9,9 +9,13 @@
 
 ข้อจำกัด: ฟีเจอร์ที่มีเฉพาะใน FL รุ่นใหม่จะหายไปเมื่อแปลงลง และเครื่องที่เปิดต้องมีปลั๊กอินตัวเดียวกัน ส่วน `.flp` ยังเป็นตัวทดลอง เปิดเช็กก่อนใช้กับงานจริง
 
+อยากรู้ว่าข้างในทำงานยังไง อ่านที่ [หลักการทำงาน](HOW-IT-WORKS.md)
+
 ## English
 
 Convert FL Studio presets (`.fst`) and projects (`.flp`, experimental) so older FL Studio versions can open them. Free, and it runs entirely in your browser: your files are never uploaded. Originals are never changed. Features that only exist in newer FL Studio versions are dropped, and the target computer still needs the same plugins.
+
+See [how it works](HOW-IT-WORKS.md#english-summary).
 
 ## Run it locally
 
