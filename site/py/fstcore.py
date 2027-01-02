@@ -69,7 +69,7 @@ NEWFMT_SINCE = (25, 2, 3)
 EV_FORMAT_FLAGS = 169
 
 NOTE_UPGRADE = "ไม่ต้องแปลงขึ้น"
-FORMAT_FLAGS = [((25, 2, 99), 0x0F), ((25, 1), 0x07), ((24, 2), 0x05), ((24, 1), 0x01)]
+FORMAT_FLAGS = [((25, 2, 99), 0x0F), ((25, 1), 0x07), ((24, 2), 0x05), ((24, 1, 2, 4400), 0x01)]
 
 # ขนาด record ที่ FL แต่ละรุ่นเขียน (ดูจากไฟล์จริง ~10,000 ไฟล์)
 # FL อ่าน record เหล่านี้ตามขนาดของ "เวอร์ชั่นที่เขียนในไฟล์" ถ้าเปลี่ยนเลขเวอร์ชั่นลงแต่ไม่ย่อ record
@@ -85,9 +85,9 @@ RECORD_SIZES = {
                      ((12, 3), 125), ((11, 5), 116), ((0,), 112)],
     EV_TRACK_DATA: [((24, 2), 70), ((20, 1), 66), ((20, 0), 62), ((12, 9), 61),
                     ((12, 3), 49), ((0,), 47)],
-    EV_PLAYLIST: [((25, 2, 99), 88), ((24, 2), 80), ((20, 99), 60), ((0,), 32)],
+    EV_PLAYLIST: [((25, 2, 99), 88), ((24, 2, 99), 80), ((20, 99), 60), ((0,), 32)],
 }
-ROUTING_SHORT_SINCE = (24, 2)   # ตั้งแต่ 24.2 ตัด 0 ท้าย routing ออก (ก่อนนั้นยาวเท่าจำนวน insert)
+ROUTING_SHORT_SINCE = (24, 2, 99)   # ตั้งแต่ FL 2025 ตัด 0 ท้าย routing ออก (ก่อนนั้นยาวเท่าจำนวน insert)
 ROUTING_SIZES = [((12, 9), 127), ((0,), 105)]
 
 
@@ -106,11 +106,26 @@ def playlist_item_size(d: bytes) -> int | None:
 
 # event ที่เพิ่งมีใน FL รุ่นใหม่ (ใช้ตรวจเวอร์ชั่นจริงของโปรเจกต์ ดูจากไฟล์จริง)
 PROJECT_NEW_EVENTS = {240: (25, 1), 52: (25, 2), 171: (25, 2), 251: (25, 2), 252: (25, 2),
-                      253: (25, 2), 170: (24, 2), 50: (24, 2), 51: (24, 2), 103: (24, 2),
-                      104: (24, 2), 169: (24, 1), 49: (24, 1)}
+                      253: (25, 2), 170: (24, 2, 99), 50: (24, 2), 51: (24, 2, 99), 103: (24, 2, 99),
+                      104: (24, 2, 99), 169: (24, 1, 2, 4400), 49: (24, 1, 2, 4400)}
+PRESET_NEW_EVENTS = {53: (25, 2, 99)}   # event ใน mixer preset ที่เพิ่งมีใน FL 2026
+
+# เลขช่อง mixer ในข้อมูลเสียง/automation: word = (ฐาน + ช่อง) << 6 | slot
+# FL ถึง 24.2.2 ฐาน 0x80 มี 127 ช่อง (ก่อน 12.9 มี 105), FL 2025 (เบต้าใช้เลข 24.2.99) ฐาน 0x1C0 มี 502 ช่อง
+# ช่องสุดท้ายคือ "Current" เสมอ ถ้าไม่แปลง FL รุ่นเก่าจะเห็นช่องที่ไม่มีจริง -> "contains invalid data"
+WIDE_MIXER_SINCE = (24, 2, 99)
+MIXER_OLD, MIXER_NEW, MIXER_NEW_CURRENT = 0x80, 0x1C0, 501
+EV_MIXER_PARAMS = 225   # ค่าของ mixer (12 bytes ต่อค่า)
+EV_LINK = 227           # ตัวคุม/automation clip ที่ผูกกับค่าหนึ่ง (20 bytes)
+PARAM_EVENTS = {216, 223, EV_MIXER_PARAMS}   # 12 bytes ต่อค่า word อยู่ที่ byte 6
+EV_INSERT = 236         # 1 ตัวต่อ 1 ช่อง mixer
+EV_INSERT_END = 147     # event สุดท้ายของแต่ละช่องในโปรเจกต์
+EV_CHAN_INSERT_OLD = 22 # channel ส่งเสียงไปช่อง mixer ไหน (1 byte)
+EV_CHAN_INSERT = 104    # แบบเดียวกันของ FL 2025+ (2 bytes)
+NEW_PARAM_GROUP = 32    # กลุ่มค่าที่เพิ่งมีใน FL 2025
 VERSION_NAMES = [((25, 2, 99), "FL Studio 2026"), ((25, 2, 3), "FL Studio 2025 (25.2.3+)"),
                  ((25, 2), "FL Studio 2025 (25.2)"), ((25, 1), "FL Studio 2025 (25.1)"),
-                 ((24, 2), "FL Studio 2024 (24.2)"), ((24, 1), "FL Studio 2024 (24.1)"),
+                 ((24, 2, 99), "FL Studio 2025"), ((24, 2), "FL Studio 2024 (24.2)"), ((24, 1), "FL Studio 2024 (24.1)"),
                  ((21, 2), "FL Studio 21.2"), ((20, 99), "FL Studio 21"), ((20, 9), "FL Studio 20.9"),
                  ((20, 6), "FL Studio 20.6"), ((20, 1), "FL Studio 20.1"), ((20, 0), "FL Studio 20"),
                  ((12, 9), "FL Studio 20 beta (12.9)"), ((12, 3), "FL Studio 12.3"),
@@ -483,6 +498,96 @@ def _drop_stray_newfmt(f: FLFile) -> int:
     return len(bad)
 
 
+def _mixer_word(e: Event, i: int) -> int:
+    """word ของค่าที่ i ใน event (ดู WIDE_MIXER_SINCE)"""
+    return struct.unpack_from("<H", e.data, 10 if e.id == EV_LINK else i + 6)[0]
+
+
+def _mixer_steps(e: Event):
+    """ตำแหน่งของแต่ละค่าที่มีเลขช่อง mixer"""
+    if e.id == EV_LINK:
+        return range(0, 1) if len(e.data) == 20 else range(0)
+    return range(0, len(e.data), 12) if e.id in PARAM_EVENTS and len(e.data) % 12 == 0 else range(0)
+
+
+def has_wide_mixer(f: FLFile) -> bool:
+    return any(_mixer_word(e, i) >> 6 >= MIXER_NEW for e in f.events for i in _mixer_steps(e))
+
+
+def _narrow_mixer(f: FLFile, tgt_t: tuple[int, ...]) -> list[str]:
+    """แปลงเลขช่อง mixer แบบ FL 2025+ ให้เป็นแบบ FL รุ่นเก่า"""
+    notes = []
+    project = f.fmt == FMT_PROJECT
+    total = record_size(EV_ROUTING, tgt_t)   # จำนวนช่องของ FL ปลายทาง รวม Master และ Current
+    last = total - 1
+    lost = set()
+
+    def slot(track):   # เลขช่องใหม่ -> เลขช่องเก่า (None = ไม่มีใน FL ปลายทาง)
+        if track == MIXER_NEW_CURRENT:
+            return last
+        if track < last:
+            return track
+        lost.add(track)
+        return None if project else 1   # preset มีช่องเดียว FL ย้ายไปช่องที่วางให้เอง
+
+    events = []
+    for e in f.events:
+        steps = _mixer_steps(e)
+        if not steps:
+            events.append(e)
+            continue
+        size = len(e.data) if e.id == EV_LINK else 12
+        at = 10 if e.id == EV_LINK else 6
+        out = bytearray()
+        for i in steps:
+            rec = bytearray(e.data[i:i + size])
+            w = _mixer_word(e, i)
+            if w >> 6 >= MIXER_NEW:
+                if e.id == EV_MIXER_PARAMS and rec[5] == NEW_PARAM_GROUP:
+                    continue
+                t = slot((w >> 6) - MIXER_NEW)
+                if t is None:
+                    continue
+                struct.pack_into("<H", rec, at, (MIXER_OLD + t) << 6 | w & 0x3F)
+            out += rec
+        if out or not e.data:
+            e.data = bytes(out)
+            events.append(e)
+    f.events = events
+    if not project:
+        return notes
+
+    for e in f.events:
+        if e.id == EV_CHAN_INSERT and len(e.data) == 2:
+            t = struct.unpack("<h", e.data)[0]
+            if t >= last:
+                lost.add(t)
+                t = 0
+            e.id, e.data = EV_CHAN_INSERT_OLD, struct.pack("<b", max(t, -1))
+
+    # FL รุ่นเก่าเขียนครบทุกช่องเสมอ: เติมช่องว่างก่อนช่อง Current หรือตัดช่องที่เกินออก
+    heads = [i for i, e in enumerate(f.events) if e.id == EV_INSERT]
+    ends = [next((j for j in range(h, len(f.events)) if f.events[j].id == EV_INSERT_END), None) for h in heads]
+    if len(heads) > 1 and None not in ends and len(set(ends)) == len(ends):
+        cur = ends[-2] + 1   # จุดเริ่มของช่อง Current
+        if len(heads) < total:
+            fill = []
+            for _ in range(total - len(heads)):
+                fill += [Event(42, b"\0"), Event(EV_INSERT, bytes(4) + b"\x4c" + bytes(7))]
+                fill += [Event(98, struct.pack("<H", n)) for n in range(10)]
+                fill += [Event(EV_ROUTING, b"\1" + bytes(last)), Event(165, struct.pack("<I", 3)),
+                         Event(166, struct.pack("<I", 1)), Event(49, b"\0"),
+                         Event(154, b"\xff" * 4), Event(EV_INSERT_END, b"\xff" * 4)]
+            f.events[cur:cur] = fill
+        elif len(heads) > total:
+            lost.update(range(last, len(heads) - 1))
+            del f.events[ends[last - 1] + 1:cur]
+    if lost:
+        notes.append(f"FL ปลายทางมีช่อง mixer ถึงช่อง {last - 1} — ช่องที่เกินถูกเอาออก "
+                     "และเสียงที่ส่งไปช่องเหล่านั้นถูกส่งไป Master แทน")
+    return notes
+
+
 def content_version(f: FLFile) -> tuple[tuple[int, ...], str]:
     """ตรวจจากเนื้อไฟล์ว่าข้อมูลมาจาก FL รุ่นไหนเป็นอย่างน้อย (ไม่ดูเลขเวอร์ชั่นที่เขียนไว้)
     คืน (เวอร์ชั่นต่ำสุด, เหตุผล)"""
@@ -496,6 +601,8 @@ def content_version(f: FLFile) -> tuple[tuple[int, ...], str]:
 
     if _stray_newfmt_index(f):
         seen(NEWFMT_SINCE, "มีข้อมูลแบบ FL 25.2.3+ หลงเหลือก่อน channel แรก")
+    if has_wide_mixer(f):
+        seen(WIDE_MIXER_SINCE, "เลขช่อง mixer แบบ FL 2025+")
     for e in f.events:
         n = len(e.data)
         if e.id == EV_NEWFMT and n == 3:
@@ -510,7 +617,7 @@ def content_version(f: FLFile) -> tuple[tuple[int, ...], str]:
             if since:
                 seen(since, f"{'track' if e.id == EV_TRACK_DATA else 'channel'} data ขนาด {n} bytes")
         elif e.id == EV_ROUTING and f.fmt == FMT_PROJECT and n not in (105, 127):
-            seen(ROUTING_SHORT_SINCE, "mixer routing แบบ FL 24.2+")
+            seen(ROUTING_SHORT_SINCE, "mixer routing แบบ FL 2025+")
         elif e.id == EV_FORMAT_FLAGS and n == 4:
             v = struct.unpack("<I", e.data)[0]
             if v & 0x08:
@@ -722,6 +829,13 @@ def convert(f: FLFile, target: FLVersion, convert_text: bool = True) -> list[str
         elif old & ~mask:
             ev.data = struct.pack("<I", old & mask)
             notes.append(f"ปรับธงรูปแบบไฟล์ 0x{old:X} → 0x{old & mask:X} ให้ตรงกับ FL ปลายทาง")
+
+    # 5.5) เลขช่อง mixer (ต้องทำก่อนลบ event ที่ FL ปลายทางไม่มี)
+    if tgt_t < WIDE_MIXER_SINCE and (has_wide_mixer(f) or f.find(EV_CHAN_INSERT)):
+        notes.append("ปรับเลขช่อง mixer ให้ตรงกับ FL ปลายทาง")
+        notes += _narrow_mixer(f, tgt_t)
+    if f.fmt != FMT_PROJECT:
+        f.events = [e for e in f.events if not (e.id in PRESET_NEW_EVENTS and tgt_t < PRESET_NEW_EVENTS[e.id])]
 
     # 6) ย่อ record ให้เท่าขนาดที่ FL ปลายทางอ่าน
     resized = collections.Counter()
