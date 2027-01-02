@@ -244,6 +244,8 @@ html[lang=th] #dest .ic{transform:translateY(1px)}
 #emptynote{white-space:pre-line}
 
 /* ---------- ติ๊กเลือกหลายไฟล์ + สรุปรวม */
+/* คำว่า "เลือกหลายไฟล์" มีสระและการันต์สูงกว่าคำอื่น ต้องขยับให้ดูอยู่กลางปุ่ม */
+html[lang=th] #multi:not([aria-pressed=true]) span{transform:translate(-1px,1px)}
 #multi[aria-pressed=true]{background:var(--dim);border-color:transparent;color:var(--accent);font-weight:600}
 :is(.tick,#all){appearance:none;flex:none;width:18px;height:18px;margin:0;border:1.5px solid var(--muted);border-radius:6px;display:grid;place-items:center;cursor:pointer}
 :is(.tick,#all):is(:checked,:indeterminate){background:var(--accent2);border-color:var(--accent2)}
